@@ -5,7 +5,7 @@ const REQUEST_TIMEOUT_MS = 60_000;
 const NETWORK_MESSAGE =
   "Не удалось связаться с сервером. Проверьте интернет и попробуйте еще раз";
 const TIMEOUT_MESSAGE = "Обработка заняла слишком много времени. Попробуйте еще раз";
-const RATE_LIMITED_MESSAGE = "Сейчас слишком много запросов. Подождите минуту и попробуйте еще раз";
+const RATE_LIMITED_MESSAGE = "Сейчас слишком много запросов. Подождите несколько минут и попробуйте еще раз";
 const FAILED_MESSAGE = "Не получилось обработать текст. Попробуйте еще раз";
 
 export type SummaryOutcome =

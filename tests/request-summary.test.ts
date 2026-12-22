@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { requestSummary } from '@/lib/client/request-summary';
 
-const RATE_LIMITED = 'Сейчас слишком много запросов. Подождите минуту и попробуйте еще раз';
+const RATE_LIMITED = 'Сейчас слишком много запросов. Подождите несколько минут и попробуйте еще раз';
 
 afterEach(() => vi.unstubAllGlobals());
 

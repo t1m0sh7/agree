@@ -14,7 +14,7 @@ const ERRORS: Record<ApiErrorCode, { status: number; message: string }> = {
     status: 413,
     message: `Текст слишком длинный. Сократите его до ${MAX_TRANSCRIPT_LENGTH.toLocaleString("ru-RU")} символов`,
   },
-  rate_limited: { status: 429, message: "Сейчас слишком много запросов. Подождите минуту и попробуйте еще раз" },
+  rate_limited: { status: 429, message: "Сейчас слишком много запросов. Подождите несколько минут и попробуйте еще раз" },
   llm_failed: { status: 502, message: "Не получилось обработать текст. Попробуйте еще раз" },
   llm_timeout: { status: 504, message: "Обработка заняла слишком много времени. Попробуйте еще раз" },
   internal: { status: 500, message: "На сервере что-то пошло не так. Попробуйте еще раз позже" },

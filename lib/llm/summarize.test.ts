@@ -138,23 +138,36 @@ describe("summarizeMeeting", () => {
   });
 
   describe("общий таймаут 45 с", () => {
-    // Масштаб времени 1:500, чтобы 45 с превратились в 90 мс.
-    beforeEach(() => {
-      const realTimeout = AbortSignal.timeout.bind(AbortSignal);
-      vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
-        expect(ms).toBe(45_000);
-        return realTimeout(ms / 500);
-      });
-    });
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
 
-    it("модель молчит: llm_timeout", async () => {
-      fetchMock.mockImplementation(
-        (_url, init) =>
-          new Promise((_resolve, reject) => {
-            init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
-          }),
-      );
-      await expect(summarizeMeeting(EXAMPLE)).rejects.toMatchObject({ code: "llm_timeout" });
+    // Настоящий fetch при отмене запроса тоже завершается ошибкой AbortError.
+    const silentFetch: typeof fetch = (_url, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+      });
+
+    // Заголовки приходят через 30 с, потом кусок тела и тишина.
+    const stalledBodyFetch: typeof fetch = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30_000));
+      const body = new ReadableStream({
+        start: (controller) => controller.enqueue(new TextEncoder().encode('{"id":')),
+      });
+      return new Response(body, { headers: { "content-type": "application/json" } });
+    };
+
+    it.each([
+      ["модель молчит", silentFetch],
+      ["ответ оборвался посреди тела", stalledBodyFetch],
+    ])("%s: llm_timeout через 45 с, без повтора", async (_name, fakeFetch) => {
+      fetchMock.mockImplementation(fakeFetch);
+      const onError = vi.fn();
+      void summarizeMeeting(EXAMPLE).catch(onError);
+
+      await vi.advanceTimersByTimeAsync(44_900);
+      expect(onError).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: "llm_timeout" }));
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
   });
