@@ -3,7 +3,7 @@ import { fixtures } from '@/fixtures';
 import { evaluate } from '@/fixtures/evaluate';
 
 // Проверяем саму проверку: живой прогон бесполезен, если он пропускает выдуманный срок.
-const [example, noTasks] = fixtures;
+const [example, noTasks, , eventDates] = fixtures;
 
 const goodAnswer = {
   summary: 'Команда договорилась выпустить первую версию в пятницу.',
@@ -16,6 +16,18 @@ const goodAnswer = {
 describe('evaluate', () => {
   it('принимает верный ответ', () => {
     expect(evaluate(goodAnswer, example)).toEqual([]);
+  });
+
+  it('не путает «Исправить вход» с проверкой прав: верный ответ живой модели проходит', () => {
+    const answer = {
+      summary: 'Релиз назначили на 20 января, демо для инвесторов будет в четверг в 15:00.',
+      tasks: [
+        { title: 'Собрать презентацию', assignee: 'Катя', deadline: null },
+        { title: 'Исправить вход по почте', assignee: 'Денис', deadline: 'до вторника' },
+        { title: 'Проверить права доступа', assignee: 'Тимур', deadline: null },
+      ],
+    };
+    expect(evaluate(answer, eventDates)).toEqual([]);
   });
 
   it('ловит «пятницу», приписанную задаче', () => {

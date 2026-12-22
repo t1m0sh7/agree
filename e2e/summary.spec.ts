@@ -7,6 +7,7 @@ const test = base.extend<{ app: SummaryPage }>({
 
 const EXAMPLE_TEXT =
   'Договорились выпустить первую версию в пятницу. Аня подготовит макет, Борис проверит форму.';
+const OWN_TEXT = 'Мои заметки: созвонились с поставщиком.';
 const EMPTY_MESSAGE = 'Вставьте текст встречи, чтобы получить резюме';
 const NO_TASKS_MESSAGE = 'На встрече не договорились о конкретных задачах';
 
@@ -53,11 +54,36 @@ test.describe('ввод', () => {
     expect(app.sent).toEqual([EXAMPLE_TEXT]);
   });
 
-  test('«Вставить пример» подставляет текст из задания', async ({ app, page }) => {
+  test('«Вставить пример» в пустом поле подставляет текст из задания без вопроса', async ({ app }) => {
     await app.open();
-    await page.getByRole('button', { name: 'Вставить пример' }).click();
+    await app.insertExample.click();
 
     await expect(app.input).toHaveValue(EXAMPLE_TEXT);
+    await expect(app.keepOwnText).toBeHidden();
+  });
+
+  test('пример поверх своего текста: «Оставить мой текст» ничего не меняет', async ({ app }) => {
+    await app.open();
+    await app.input.fill(OWN_TEXT);
+    await app.insertExample.click();
+
+    // Пока пользователь не ответил, его текст на месте.
+    await expect(app.keepOwnText).toBeVisible();
+    await expect(app.input).toHaveValue(OWN_TEXT);
+
+    await app.keepOwnText.click();
+    await expect(app.keepOwnText).toBeHidden();
+    await expect(app.input).toHaveValue(OWN_TEXT);
+  });
+
+  test('пример поверх своего текста: «Заменить» вставляет пример', async ({ app }) => {
+    await app.open();
+    await app.input.fill(OWN_TEXT);
+    await app.insertExample.click();
+    await app.replaceOwnText.click();
+
+    await expect(app.input).toHaveValue(EXAMPLE_TEXT);
+    await expect(app.replaceOwnText).toBeHidden();
   });
 });
 
@@ -154,6 +180,63 @@ test.describe('загрузка и результат', () => {
       expect(copied).toContain(part);
     }
     expect(copied).not.toMatch(/null|undefined|не указан/i);
+  });
+
+  test('буфер обмена недоступен: понятное сообщение, результат на месте', async ({ app, page }) => {
+    await page.addInitScript(() => {
+      navigator.clipboard.writeText = () =>
+        Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError'));
+    });
+    await app.open();
+    await app.summarize(EXAMPLE_TEXT);
+    await page.getByRole('button', { name: 'Скопировать' }).click();
+
+    await expect(page.getByText(/Не удалось скопировать.*вручную/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Скопировано' })).toBeHidden();
+    await expect(page.getByText(/denied|NotAllowed/i)).toBeHidden();
+    await expect(page.getByText(EXAMPLE_ANSWER.summary)).toBeVisible();
+  });
+});
+
+test.describe('устаревший результат', () => {
+  test('пометка есть, только пока текст отличается от обработанного', async ({ app }) => {
+    await app.open();
+    await app.summarize(EXAMPLE_TEXT);
+    await expect(app.summaryHeading).toBeVisible();
+    await expect(app.outdated).toBeHidden();
+
+    await app.input.fill(`${EXAMPLE_TEXT} Вера напишет тексты.`);
+    await expect(app.outdated).toBeVisible();
+    await expect(app.summaryHeading).toBeVisible();
+
+    await app.input.fill(EXAMPLE_TEXT);
+    await expect(app.outdated).toBeHidden();
+  });
+
+  test('новый запрос убирает прошлый результат, после ошибки он не возвращается', async ({
+    app,
+    page,
+  }) => {
+    let fail = () => {};
+    const ready = new Promise<void>((resolve) => (fail = resolve));
+    await app.open(async (route, attempt) => {
+      if (attempt === 1) return route.fulfill({ json: EXAMPLE_ANSWER });
+      await ready;
+      await route.fulfill({ status: 502, json: apiError('llm_failed', 'Не получилось обработать') });
+    });
+    await app.summarize(EXAMPLE_TEXT);
+    await expect(page.getByText(EXAMPLE_ANSWER.summary)).toBeVisible();
+
+    await app.summarize(OWN_TEXT);
+    await expect(app.loading).toBeVisible();
+    await expect(page.getByText(EXAMPLE_ANSWER.summary)).toBeHidden();
+
+    fail();
+    await expect(app.alert).toBeVisible();
+    await expect(page.getByText(EXAMPLE_ANSWER.summary)).toBeHidden();
+    await expect(app.task('Подготовить макет')).toBeHidden();
+    await expect(app.outdated).toBeHidden();
+    await expect(app.input).toHaveValue(OWN_TEXT);
   });
 });
 

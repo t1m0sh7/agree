@@ -23,6 +23,10 @@ export class SummaryPage {
   readonly retry: Locator;
   readonly summaryHeading: Locator;
   readonly tasksHeading: Locator;
+  readonly insertExample: Locator;
+  readonly keepOwnText: Locator;
+  readonly replaceOwnText: Locator;
+  readonly outdated: Locator;
 
   constructor(readonly page: Page) {
     this.input = page.getByLabel('Текст встречи');
@@ -33,6 +37,10 @@ export class SummaryPage {
     this.retry = page.getByRole('button', { name: 'Повторить' });
     this.summaryHeading = page.getByRole('heading', { name: 'Резюме встречи' });
     this.tasksHeading = page.getByRole('heading', { name: 'Задачи', exact: true });
+    this.insertExample = page.getByRole('button', { name: 'Вставить пример' });
+    this.keepOwnText = page.getByRole('button', { name: 'Оставить мой текст' });
+    this.replaceOwnText = page.getByRole('button', { name: 'Заменить', exact: true });
+    this.outdated = page.getByText('Текст в поле изменился');
   }
 
   task(title: string): Locator {

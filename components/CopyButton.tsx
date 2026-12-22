@@ -23,7 +23,11 @@ export function CopyButton({ text }: { text: string }) {
 
   return (
     <div className="copy">
-      <button type="button" className="button" onClick={copy}>
+      <button
+        type="button"
+        className={state === "copied" ? "button is-copied" : "button"}
+        onClick={copy}
+      >
         {state === "copied" ? "Скопировано" : "Скопировать"}
       </button>
       {state === "failed" ? (

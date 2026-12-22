@@ -27,7 +27,7 @@ export const fixtures: MeetingFixture[] = [
     summary: { mentions: /пятниц/i, language: 'ru' },
     tasks: [
       { title: /макет/i, assignee: /^Аня$/, deadline: null },
-      { title: /форм/i, assignee: /^Борис$/, deadline: null },
+      { title: /(^|\s)форм/i, assignee: /^Борис$/, deadline: null },
     ],
   },
   {
@@ -53,7 +53,7 @@ export const fixtures: MeetingFixture[] = [
     tasks: [
       { title: /презентаци/i, assignee: /^Катя$/, deadline: null },
       { title: /вход/i, assignee: /^Денис$/, deadline: /вторник/i },
-      { title: /прав/i, assignee: /^Тимур$/, deadline: null },
+      { title: /(^|\s)прав/i, assignee: /^Тимур$/, deadline: null },
     ],
   },
   {
@@ -61,7 +61,7 @@ export const fixtures: MeetingFixture[] = [
     transcript: read('./05-no-assignee.txt'),
     summary: { language: 'ru' },
     tasks: [
-      { title: /цен/i, assignee: null, deadline: /кон(ца|ец|цу) месяца/i },
+      { title: /(^|\s)цен/i, assignee: null, deadline: /кон(ца|ец|цу) месяца/i },
       { title: /письм/i, assignee: /^Илья$/, deadline: null },
     ],
   },
@@ -75,6 +75,23 @@ export const fixtures: MeetingFixture[] = [
       { title: /текст/i, assignee: /^Вера$/, deadline: null },
       { title: /диск|Глеб/i, assignee: /^Ольга$/, deadline: /сегодня/i },
       { title: /анкет|отзыв/i, assignee: null, deadline: /показ/i },
+    ],
+  },
+  {
+    // Почти предел длины: заодно измеряет, укладывается ли модель в 45 секунд.
+    // Выгрузку по возвратам по ходу встречи передали от Артема Кириллу и сменили срок.
+    name: 'встреча почти на 30 000 символов',
+    transcript: read('./08-near-limit.txt'),
+    summary: { language: 'ru' },
+    tasks: [
+      { title: /двоен|двойн/i, assignee: /^Артем$/, deadline: /четверг/i },
+      { title: /корзин/i, assignee: /^Юля$/, deadline: null },
+      { title: /вывеск/i, assignee: /^Юля$/, deadline: null },
+      { title: /остатк/i, assignee: /^Семен$/, deadline: /десятого февраля|10 февраля/i },
+      { title: /ответ/i, assignee: /^Кирилл$/, deadline: /пятниц/i },
+      { title: /возврат/i, assignee: /^Кирилл$/, deadline: /понедельник/i },
+      { title: /бюджет/i, assignee: /^Наталья$/, deadline: null },
+      { title: /фотограф/i, assignee: null, deadline: /кон(ца|ец|цу) месяца/i },
     ],
   },
   {
