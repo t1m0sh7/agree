@@ -28,6 +28,8 @@ async function expectError(response: Response, status: number, code: string) {
   expect(response.status).toBe(status);
   const body = await response.json();
   expect(body).toEqual({ error: { code, message: expect.stringMatching(/[а-яё]/i) } });
+  // Единый стиль с сообщениями клиента: без точки в конце.
+  expect(body.error.message).not.toMatch(/\.\s*$/);
   return body.error.message as string;
 }
 

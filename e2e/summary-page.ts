@@ -27,6 +27,9 @@ export class SummaryPage {
   readonly keepOwnText: Locator;
   readonly replaceOwnText: Locator;
   readonly outdated: Locator;
+  readonly counter: Locator;
+  /** Элемент с фокусом. Если фокус потерян (на body), не находит ничего. */
+  readonly focused: Locator;
 
   constructor(readonly page: Page) {
     this.input = page.getByLabel('Текст встречи');
@@ -41,18 +44,35 @@ export class SummaryPage {
     this.keepOwnText = page.getByRole('button', { name: 'Оставить мой текст' });
     this.replaceOwnText = page.getByRole('button', { name: 'Заменить', exact: true });
     this.outdated = page.getByText('Текст в поле изменился');
+    this.counter = page.getByText(/^\s*[\d\s]+ \/ 30\s000/);
+    this.focused = page.locator(':focus');
   }
 
   task(title: string): Locator {
     return this.page.getByRole('listitem').filter({ hasText: title });
   }
 
-  async open(handler: Handler = (route) => route.fulfill({ json: EXAMPLE_ANSWER })) {
+  async open(
+    handler: Handler = (route) => route.fulfill({ json: EXAMPLE_ANSWER }),
+    waitUntil: 'load' | 'domcontentloaded' = 'load',
+  ) {
     await this.page.route('**/api/summarize', async (route) => {
       this.sent.push(route.request().postDataJSON().transcript);
       await handler(route, this.sent.length);
     });
-    await this.page.goto('/');
+    await this.page.goto('/', { waitUntil });
+  }
+
+  /** Страница видна, но скрипты еще не пришли. Возвращает функцию, которая их пропускает. */
+  async openBeforeHydration(): Promise<() => void> {
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await this.page.route(/\.js(\?|$)/, async (route) => {
+      await released;
+      await route.continue();
+    });
+    await this.open(undefined, 'domcontentloaded');
+    return release;
   }
 
   async summarize(text: string) {

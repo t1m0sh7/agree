@@ -8,22 +8,18 @@ export function TaskList({ tasks }: { tasks: Task[] }) {
     <ul className="task-list">
       {tasks.map((task, index) => (
         <li key={index} className="task">
+          {task.assignee ? (
+            <span className="tag tag-assignee">
+              <span className="visually-hidden">Ответственный: </span>
+              {task.assignee}
+            </span>
+          ) : null}
           <p className="task-title">{task.title}</p>
-          {task.assignee || task.deadline ? (
-            <div className="task-tags">
-              {task.assignee ? (
-                <span className="tag tag-assignee">
-                  <span className="visually-hidden">Ответственный: </span>
-                  {task.assignee}
-                </span>
-              ) : null}
-              {task.deadline ? (
-                <span className="tag tag-deadline">
-                  <span className="visually-hidden">Срок: </span>
-                  {task.deadline}
-                </span>
-              ) : null}
-            </div>
+          {task.deadline ? (
+            <span className="tag tag-deadline">
+              <span className="visually-hidden">Срок: </span>
+              {task.deadline}
+            </span>
           ) : null}
         </li>
       ))}

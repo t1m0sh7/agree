@@ -5,16 +5,16 @@ import { MAX_TRANSCRIPT_LENGTH, summarizeRequestSchema, type ApiError, type ApiE
 export const maxDuration = 60;
 
 const ERRORS: Record<ApiErrorCode, { status: number; message: string }> = {
-  invalid_request: { status: 400, message: "Не удалось прочитать запрос. Обновите страницу и попробуйте еще раз." },
-  empty_transcript: { status: 400, message: "Вставьте текст встречи, чтобы получить резюме." },
+  invalid_request: { status: 400, message: "Не удалось прочитать запрос. Обновите страницу и попробуйте еще раз" },
+  empty_transcript: { status: 400, message: "Вставьте текст встречи, чтобы получить резюме" },
   transcript_too_long: {
     status: 413,
-    message: `Текст слишком длинный. Сократите его до ${MAX_TRANSCRIPT_LENGTH.toLocaleString("ru-RU")} символов.`,
+    message: `Текст слишком длинный. Сократите его до ${MAX_TRANSCRIPT_LENGTH.toLocaleString("ru-RU")} символов`,
   },
-  rate_limited: { status: 429, message: "Сейчас слишком много запросов. Подождите минуту и попробуйте еще раз." },
-  llm_failed: { status: 502, message: "Не получилось обработать текст. Попробуйте еще раз." },
-  llm_timeout: { status: 504, message: "Обработка заняла слишком много времени. Попробуйте еще раз." },
-  internal: { status: 500, message: "На сервере что-то пошло не так. Попробуйте еще раз позже." },
+  rate_limited: { status: 429, message: "Сейчас слишком много запросов. Подождите минуту и попробуйте еще раз" },
+  llm_failed: { status: 502, message: "Не получилось обработать текст. Попробуйте еще раз" },
+  llm_timeout: { status: 504, message: "Обработка заняла слишком много времени. Попробуйте еще раз" },
+  internal: { status: 500, message: "На сервере что-то пошло не так. Попробуйте еще раз позже" },
 };
 
 export async function POST(request: Request): Promise<Response> {
@@ -40,8 +40,10 @@ function errorResponse(code: ApiErrorCode): Response {
   return Response.json(body, { status });
 }
 
-// Только код и тип: в сообщении ошибки может оказаться текст встречи.
+// Только код и причина: в сообщении ошибки может оказаться текст встречи.
 function logFailure(code: ApiErrorCode, error: unknown) {
-  const type = error instanceof LlmError ? error.reason : error instanceof Error ? error.name : "unknown";
-  console.error("[summarize]", code, type);
+  let reason = "unknown";
+  if (error instanceof LlmError) reason = error.reason;
+  else if (error instanceof Error) reason = error.name;
+  console.error("[summarize]", code, reason);
 }

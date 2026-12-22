@@ -10,7 +10,7 @@ type Props = {
   isLoading: boolean;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   onTextChange: (text: string) => void;
-  onSubmit: () => void;
+  onSubmit: (fromButton: boolean) => void;
 };
 
 export function TranscriptForm({
@@ -40,26 +40,19 @@ export function TranscriptForm({
     textareaRef.current?.focus();
   }
 
-  function submit() {
+  function submit(fromButton: boolean) {
     setIsConfirmingExample(false);
-    onSubmit();
+    onSubmit(fromButton);
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
     event.preventDefault();
-    if (!event.repeat) submit();
+    if (!event.repeat) submit(false);
   }
 
   return (
-    <form
-      className="transcript-form"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        submit();
-      }}
-    >
+    <div className="transcript-form">
       <label className="field-label" htmlFor="transcript">
         Текст встречи
       </label>
@@ -108,7 +101,14 @@ export function TranscriptForm({
       ) : null}
 
       <div className="form-actions">
-        <button type="submit" className="button button-primary" disabled={isLoading}>
+        {/* Не submit в <form>: до подключения React браузер отправил бы форму сам,
+            перезагрузил страницу и стер текст. */}
+        <button
+          type="button"
+          className="button button-primary"
+          disabled={isLoading}
+          onClick={() => submit(true)}
+        >
           Сделать резюме
         </button>
         <button type="button" className="button" disabled={isLoading} onClick={requestExample}>
@@ -118,7 +118,7 @@ export function TranscriptForm({
           Быстрый запуск: Ctrl+Enter или Cmd+Enter
         </p>
       </div>
-    </form>
+    </div>
   );
 }
 

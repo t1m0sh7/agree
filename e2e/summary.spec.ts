@@ -240,6 +240,76 @@ test.describe('устаревший результат', () => {
   });
 });
 
+// На медленной сети страница видна раньше, чем начинает работать React.
+test.describe('до загрузки скриптов', () => {
+  test('вставленный текст не теряется и отправляется', async ({ app }) => {
+    const loadScripts = await app.openBeforeHydration();
+    await app.input.fill(EXAMPLE_TEXT);
+    // Счетчик не ожил: значит, скрипты действительно задержаны.
+    await expect(app.counter).toHaveText(/^\s*0 \//);
+
+    loadScripts();
+    await expect(app.counter).toHaveText(new RegExp(`^\\s*${EXAMPLE_TEXT.length} /`));
+    await expect(app.input).toHaveValue(EXAMPLE_TEXT);
+
+    await app.submit.click();
+    await expect(app.summaryHeading).toBeVisible();
+    expect(app.sent).toEqual([EXAMPLE_TEXT]);
+  });
+
+  test('ранний клик по кнопке не перезагружает страницу и не стирает текст', async ({ app, page }) => {
+    let documents = 0;
+    page.on('request', (request) => {
+      if (request.isNavigationRequest()) documents += 1;
+    });
+    const loadScripts = await app.openBeforeHydration();
+    await app.input.fill(EXAMPLE_TEXT);
+    await app.submit.click();
+
+    loadScripts();
+    await expect(app.counter).toHaveText(new RegExp(`^\\s*${EXAMPLE_TEXT.length} /`));
+    await expect(app.input).toHaveValue(EXAMPLE_TEXT);
+    expect(documents).toBe(1);
+  });
+});
+
+test.describe('фокус', () => {
+  test('после запуска с кнопки фокус в области ответа', async ({ app }) => {
+    let respond = () => {};
+    const ready = new Promise<void>((resolve) => (respond = resolve));
+    await app.open(async (route) => {
+      await ready;
+      await route.fulfill({ json: EXAMPLE_ANSWER });
+    });
+    await app.summarize(EXAMPLE_TEXT);
+    await expect(app.focused.getByText(/Обрабатываем/)).toBeVisible();
+
+    respond();
+    await expect(app.focused.getByRole('heading', { name: 'Резюме встречи' })).toBeVisible();
+  });
+
+  test('после «Повторить» фокус в области ответа', async ({ app }) => {
+    await app.open((route, attempt) =>
+      attempt === 1
+        ? route.fulfill({ status: 502, json: apiError('llm_failed', 'Не получилось обработать') })
+        : route.fulfill({ json: EXAMPLE_ANSWER }),
+    );
+    await app.summarize(EXAMPLE_TEXT);
+    await app.retry.click();
+
+    await expect(app.focused.getByRole('heading', { name: 'Резюме встречи' })).toBeVisible();
+  });
+
+  test('после Ctrl+Enter фокус остается в поле', async ({ app }) => {
+    await app.open();
+    await app.input.fill(EXAMPLE_TEXT);
+    await app.input.press('Control+Enter');
+
+    await expect(app.summaryHeading).toBeVisible();
+    await expect(app.input).toBeFocused();
+  });
+});
+
 test.describe('ошибки', () => {
   test('сообщение сервера, текст сохранен, «Повторить» отправляет его снова', async ({ app }) => {
     const message = 'Не получилось обработать, попробуйте еще раз';

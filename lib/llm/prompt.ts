@@ -20,7 +20,8 @@ deadline: when this task must be done, in the words of the transcript ("до с�
 Example of the last rule. Transcript: "Запускаем рассылку во вторник. Олег напишет текст, картинки нужны до понедельника." Tasks: "Написать текст", assignee "Олег", deadline null; "Подготовить картинки", assignee null, deadline "до понедельника".`;
 
 export function buildUserMessage(transcript: string): string {
-  // Убираем наш тег из текста, чтобы содержимое не могло «закрыть» блок с данными.
-  const data = transcript.replace(/<\s*\/?\s*meeting_transcript[^>]*>/gi, "");
+  // Портим имя нашего тега в тексте, чтобы содержимое не могло «закрыть» блок с данными.
+  // Именно замена, а не удаление: после удаления куски вокруг могли бы сложиться в новый тег.
+  const data = transcript.replace(/meeting_transcript/gi, "meeting transcript");
   return `<meeting_transcript>\n${data}\n</meeting_transcript>\n\nSummarize this meeting and list its tasks.`;
 }

@@ -262,7 +262,7 @@ ul {
   overflow-wrap: anywhere;
 }
 
-/* Сюда фокус переводит код после «Повторить», рамка вокруг половины экрана не нужна. */
+/* Сюда фокус переводит код после запуска с кнопки, рамка вокруг половины экрана не нужна. */
 .output:focus {
   outline: none;
 }
@@ -280,7 +280,7 @@ ul {
 }
 
 /* До первого запроса: бледный силуэт результата */
-.output:not(:has(.error, .loading, .result))::after,
+.output.is-idle::after,
 .loading::after {
   content: "";
   display: block;
@@ -427,11 +427,6 @@ ul {
   line-height: 1.4;
 }
 
-/* Метки встают в сетку задачи: имя перед текстом, срок после. */
-.task-tags {
-  display: contents;
-}
-
 .tag {
   position: relative;
   display: inline-flex;
@@ -454,7 +449,6 @@ ul {
 }
 
 .tag-assignee {
-  order: -1;
   padding: 0.25rem 0.625rem 0.3125rem;
   border-radius: 6px;
   background: var(--name);
@@ -607,13 +601,13 @@ ul {
 
 /* На телефоне силуэт до запроса только удлиняет страницу, а сочетаний клавиш нет. */
 @media (max-width: 59.99rem) {
-  .output:not(:has(.error, .loading, .result)) {
+  .output.is-idle {
     padding: 0;
     background: none;
   }
 
-  .output:not(:has(.error, .loading, .result))::before,
-  .output:not(:has(.error, .loading, .result))::after {
+  .output.is-idle::before,
+  .output.is-idle::after {
     display: none;
   }
 }

@@ -8,10 +8,11 @@ export const summarizeRequestSchema = z.object({
   transcript: z.string(),
 });
 
+// Модель иногда пишет "" вместо null: схема это пропускает, а lib/llm/summarize.ts приводит к null.
 export const taskSchema = z.object({
   title: z.string().trim().min(1),
-  assignee: z.string().trim().min(1).nullable(),
-  deadline: z.string().trim().min(1).nullable(),
+  assignee: z.string().trim().nullable(),
+  deadline: z.string().trim().nullable(),
 });
 
 export const meetingSummarySchema = z.object({

@@ -30,6 +30,12 @@ export function MeetingSummarizer() {
   const isTooLong = text.length > MAX_TRANSCRIPT_LENGTH;
   const fieldError = isTooLong ? TOO_LONG_MESSAGE : showEmptyError ? EMPTY_MESSAGE : null;
 
+  // Страница видна раньше, чем подключается React. Текст, вставленный за это время,
+  // есть только в самом поле: забираем его в состояние, иначе он потеряется.
+  useEffect(() => {
+    if (textareaRef.current) setText(textareaRef.current.value);
+  }, []);
+
   // На телефоне результат ниже экрана: показываем его, когда состояние сменилось.
   useEffect(() => {
     if (request.status !== "idle") outputRef.current?.scrollIntoView({ block: "nearest" });
@@ -40,7 +46,7 @@ export function MeetingSummarizer() {
     setShowEmptyError(false);
   }
 
-  async function submit() {
+  async function submit(fromButton: boolean) {
     // ref меняется сразу, а disabled у кнопки только после рендера.
     if (inFlight.current) return;
 
@@ -52,6 +58,10 @@ export function MeetingSummarizer() {
       return;
     }
 
+    // Нажатая кнопка сейчас заблокируется или исчезнет, и фокус пропал бы вместе с ней.
+    // Прокруткой занимается эффект выше.
+    if (fromButton) outputRef.current?.focus({ preventScroll: true });
+
     inFlight.current = true;
     setRequest({ status: "loading" });
     const outcome = await requestSummary(text);
@@ -61,12 +71,6 @@ export function MeetingSummarizer() {
         ? { status: "success", summary: outcome.summary, source: text }
         : { status: "error", message: outcome.message },
     );
-  }
-
-  function retry() {
-    // Кнопка «Повторить» сейчас исчезнет, фокус не должен потеряться вместе с ней.
-    outputRef.current?.focus();
-    void submit();
   }
 
   return (
@@ -80,17 +84,20 @@ export function MeetingSummarizer() {
         onSubmit={submit}
       />
 
-      <div className="output" ref={outputRef} tabIndex={-1} aria-busy={isLoading}>
+      <div className={request.status === "idle" ? "output is-idle" : "output"} ref={outputRef} tabIndex={-1}>
         {request.status === "error" ? (
-          <ErrorMessage message={request.message} onRetry={retry} />
+          <ErrorMessage message={request.message} onRetry={() => submit(true)} />
         ) : null}
-        <div aria-live="polite">
+        {/* Обе области всегда на странице: появление текста внутри них читалка объявит один раз. */}
+        <div role="status">
           {isLoading ? (
-            <p className="loading" role="status">
+            <p className="loading">
               <span className="loading-indicator" aria-hidden="true" />
               Обрабатываем текст встречи…
             </p>
           ) : null}
+        </div>
+        <div aria-live="polite">
           {request.status === "success" ? (
             <SummaryResult
               summary={request.summary}
