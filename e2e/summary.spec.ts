@@ -1,0 +1,253 @@
+import { test as base, expect } from '@playwright/test';
+import { EXAMPLE_ANSWER, SummaryPage, apiError } from './summary-page';
+
+const test = base.extend<{ app: SummaryPage }>({
+  app: async ({ page }, provide) => provide(new SummaryPage(page)),
+});
+
+const EXAMPLE_TEXT =
+  'Договорились выпустить первую версию в пятницу. Аня подготовит макет, Борис проверит форму.';
+const EMPTY_MESSAGE = 'Вставьте текст встречи, чтобы получить резюме';
+const NO_TASKS_MESSAGE = 'На встрече не договорились о конкретных задачах';
+
+test.describe('ввод', () => {
+  for (const [name, text] of [
+    ['пустое поле', ''],
+    ['только пробелы', '  \n\t  '],
+  ]) {
+    test(`${name}: подсказка, фокус в поле, запрос не ушел`, async ({ app, page }) => {
+      await app.open();
+      await app.summarize(text);
+
+      await expect(page.getByText(EMPTY_MESSAGE)).toBeVisible();
+      await expect(app.input).toBeFocused();
+      await expect(app.loading).toBeHidden();
+      expect(app.sent).toEqual([]);
+    });
+  }
+
+  test('слишком длинный текст: сообщение, запрос не ушел', async ({ app, page }) => {
+    await app.open();
+    await app.input.fill('а'.repeat(30_001));
+    await app.input.press('Control+Enter');
+
+    await expect(page.getByText(/слишком длинн|сократите|превыша/i).first()).toBeVisible();
+    await expect(app.loading).toBeHidden();
+    expect(app.sent).toEqual([]);
+  });
+
+  test('30 000 символов отправляются', async ({ app }) => {
+    await app.open();
+    await app.summarize('а'.repeat(30_000));
+
+    await expect(app.summaryHeading).toBeVisible();
+    expect(app.sent[0]).toHaveLength(30_000);
+  });
+
+  test('Ctrl+Enter в поле запускает обработку', async ({ app }) => {
+    await app.open();
+    await app.input.fill(EXAMPLE_TEXT);
+    await app.input.press('Control+Enter');
+
+    await expect(app.summaryHeading).toBeVisible();
+    expect(app.sent).toEqual([EXAMPLE_TEXT]);
+  });
+
+  test('«Вставить пример» подставляет текст из задания', async ({ app, page }) => {
+    await app.open();
+    await page.getByRole('button', { name: 'Вставить пример' }).click();
+
+    await expect(app.input).toHaveValue(EXAMPLE_TEXT);
+  });
+});
+
+test.describe('загрузка и результат', () => {
+  test('пока ждем ответ, видна загрузка и кнопка заблокирована', async ({ app, page }) => {
+    let respond = () => {};
+    const ready = new Promise<void>((resolve) => (respond = resolve));
+    await app.open(async (route) => {
+      await ready;
+      await route.fulfill({ json: EXAMPLE_ANSWER });
+    });
+    await app.summarize(EXAMPLE_TEXT);
+
+    await expect(app.loading).toBeVisible();
+    // Подпись кнопки на время загрузки может поменяться, поэтому ищем ее по типу действия.
+    await expect(page.getByRole('button', { name: /Сделать резюме|Обрабатываем/ })).toBeDisabled();
+    // Повторный запуск с клавиатуры тоже не должен отправить второй запрос.
+    await app.input.press('Control+Enter');
+
+    respond();
+    await expect(app.summaryHeading).toBeVisible();
+    await expect(app.loading).toBeHidden();
+    await expect(app.submit).toBeEnabled();
+    expect(app.sent).toHaveLength(1);
+  });
+
+  test('пример: два раздела, сроки у задач не показаны', async ({ app, page }) => {
+    await app.open();
+    await app.summarize(EXAMPLE_TEXT);
+
+    await expect(app.summaryHeading).toBeVisible();
+    await expect(page.getByText(EXAMPLE_ANSWER.summary)).toBeVisible();
+    await expect(app.tasksHeading).toBeVisible();
+    await expect(app.task('Подготовить макет')).toContainText('Аня');
+    await expect(app.task('Проверить форму')).toContainText('Борис');
+    for (const title of ['Подготовить макет', 'Проверить форму']) {
+      await expect(app.task(title)).not.toContainText(/пятниц|срок|не указан|null/i);
+    }
+  });
+
+  test('ответственный и срок показаны только там, где их назвали', async ({ app, page }) => {
+    await app.open((route) =>
+      route.fulfill({
+        json: {
+          summary: 'Обсудили запуск магазина.',
+          tasks: [
+            { title: 'Отправить смету', assignee: 'Марина', deadline: 'до среды' },
+            { title: 'Обновить цены', assignee: null, deadline: 'к концу месяца' },
+            { title: 'Проверить права', assignee: null, deadline: null },
+          ],
+        },
+      }),
+    );
+    await app.summarize('Обсудили запуск магазина');
+
+    await expect(app.task('Отправить смету')).toContainText('Марина');
+    await expect(app.task('Отправить смету')).toContainText('до среды');
+    await expect(app.task('Обновить цены')).toContainText('к концу месяца');
+    await expect(app.task('Обновить цены')).not.toContainText(/ответственн|не указан|null/i);
+    await expect(app.task('Проверить права')).toHaveText(/^\s*Проверить права\s*$/);
+    await expect(page.getByText(NO_TASKS_MESSAGE)).toBeHidden();
+  });
+
+  test('если задач не было, приложение прямо об этом говорит', async ({ app, page }) => {
+    await app.open((route) =>
+      route.fulfill({ json: { summary: 'Обменялись впечатлениями.', tasks: [] } }),
+    );
+    await app.summarize('Поговорили о конференции');
+
+    await expect(page.getByText('Обменялись впечатлениями.')).toBeVisible();
+    await expect(app.tasksHeading).toBeVisible();
+    await expect(page.getByText(NO_TASKS_MESSAGE)).toBeVisible();
+  });
+
+  test('«Скопировать» кладет в буфер резюме и задачи', async ({ app, page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await app.open((route) =>
+      route.fulfill({
+        json: {
+          summary: 'Обсудили запуск.',
+          tasks: [
+            { title: 'Отправить смету', assignee: 'Марина', deadline: 'до среды' },
+            { title: 'Обновить цены', assignee: null, deadline: null },
+          ],
+        },
+      }),
+    );
+    await app.summarize('Обсудили запуск');
+    await page.getByRole('button', { name: 'Скопировать' }).click();
+
+    await expect(page.getByRole('button', { name: 'Скопировано' })).toBeVisible();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    for (const part of ['Обсудили запуск.', 'Отправить смету', 'Марина', 'до среды', 'Обновить цены']) {
+      expect(copied).toContain(part);
+    }
+    expect(copied).not.toMatch(/null|undefined|не указан/i);
+  });
+});
+
+test.describe('ошибки', () => {
+  test('сообщение сервера, текст сохранен, «Повторить» отправляет его снова', async ({ app }) => {
+    const message = 'Не получилось обработать, попробуйте еще раз';
+    await app.open((route, attempt) =>
+      attempt === 1
+        ? route.fulfill({ status: 502, json: apiError('llm_failed', message) })
+        : route.fulfill({ json: EXAMPLE_ANSWER }),
+    );
+    await app.summarize(EXAMPLE_TEXT);
+
+    await expect(app.alert).toContainText(message);
+    await expect(app.input).toHaveValue(EXAMPLE_TEXT);
+
+    await app.retry.click();
+    await expect(app.summaryHeading).toBeVisible();
+    await expect(app.alert).toBeHidden();
+    await expect(app.input).toHaveValue(EXAMPLE_TEXT);
+    expect(app.sent).toEqual([EXAMPLE_TEXT, EXAMPLE_TEXT]);
+  });
+
+  test('обрыв сети: понятное сообщение и повтор', async ({ app }) => {
+    await app.open((route, attempt) =>
+      attempt === 1 ? route.abort('internetdisconnected') : route.fulfill({ json: EXAMPLE_ANSWER }),
+    );
+    await app.summarize(EXAMPLE_TEXT);
+
+    await expect(app.alert).toContainText(
+      'Не удалось связаться с сервером. Проверьте интернет и попробуйте еще раз',
+    );
+    await expect(app.input).toHaveValue(EXAMPLE_TEXT);
+
+    await app.retry.click();
+    await expect(app.summaryHeading).toBeVisible();
+  });
+
+  test('сервер молчит: через минуту клиент прекращает ждать', async ({ app, page }) => {
+    await page.clock.install();
+    await app.open(() => new Promise(() => {}));
+    await app.summarize(EXAMPLE_TEXT);
+    await expect(app.loading).toBeVisible();
+
+    await page.clock.fastForward('01:01');
+    await expect(app.alert).toBeVisible();
+    await expect(app.retry).toBeVisible();
+    await expect(app.input).toHaveValue(EXAMPLE_TEXT);
+  });
+
+  // Так отвечает хостинг, когда падает сама функция: наш формат ошибки до клиента не доходит.
+  for (const [name, status, body] of [
+    ['HTML вместо JSON', 504, '<html><body>FUNCTION_INVOCATION_TIMEOUT</body></html>'],
+    ['успешный ответ неверной формы', 200, '{"summary":42}'],
+  ] as const) {
+    test(`${name}: человеческое сообщение без технических деталей`, async ({ app }) => {
+      await app.open((route) => route.fulfill({ status, body }));
+      await app.summarize(EXAMPLE_TEXT);
+
+      await expect(app.alert).toContainText(/[а-яё]{3,}/i);
+      await expect(app.alert).not.toContainText(/html|FUNCTION|JSON|Unexpected|Error|undefined|zod/i);
+      await expect(app.retry).toBeVisible();
+      await expect(app.input).toHaveValue(EXAMPLE_TEXT);
+    });
+  }
+});
+
+test('на телефоне все помещается по ширине', async ({ app, page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await app.open((route) =>
+    route.fulfill({
+      json: {
+        summary: `Обсудили адрес https://example.com/${'a'.repeat(120)}`,
+        tasks: [
+          { title: 'Согласовать '.repeat(12), assignee: 'Константин Константинопольский', deadline: 'до конца следующей недели' },
+        ],
+      },
+    }),
+  );
+  const overflow = () =>
+    page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+  await expect(app.submit).toBeVisible();
+  expect(await overflow()).toBeLessThanOrEqual(0);
+
+  await app.summarize(EXAMPLE_TEXT);
+  await expect(app.tasksHeading).toBeVisible();
+  expect(await overflow()).toBeLessThanOrEqual(0);
+});
+
+// Единственный тест без подмены: собранное приложение само проверяет ввод. До модели дело не доходит.
+test('сервер отклоняет пустой текст', async ({ request }) => {
+  const response = await request.post('/api/summarize', { data: { transcript: '   ' } });
+
+  expect(response.status()).toBe(400);
+  expect((await response.json()).error.code).toBe('empty_transcript');
+});
