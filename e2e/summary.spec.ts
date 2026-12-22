@@ -397,6 +397,38 @@ test('на телефоне все помещается по ширине', asyn
   expect(await overflow()).toBeLessThanOrEqual(0);
 });
 
+test('заголовки безопасности на странице и в API', async ({ request }) => {
+  for (const response of [await request.get('/'), await request.post('/api/summarize')]) {
+    const headers = response.headers();
+    expect(headers['content-security-policy']).toContain("default-src 'self'");
+    expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
+    // Нужен только для next dev, в сборку попасть не должен.
+    expect(headers['content-security-policy']).not.toContain('unsafe-eval');
+    expect(headers['x-content-type-options']).toBe('nosniff');
+    expect(headers['referrer-policy']).toBe('no-referrer');
+  }
+});
+
+test('CSP не мешает странице, но не пускает чужие адреса', async ({ app, page }) => {
+  const violations: string[] = [];
+  page.on('console', (message) => {
+    if (message.text().includes('Content Security Policy')) violations.push(message.text());
+  });
+  await app.open();
+  await app.summarize(EXAMPLE_TEXT);
+  await expect(app.summaryHeading).toBeVisible();
+  // Свои шрифты загрузились: next/font раздает их с нашего адреса.
+  const fonts = await page.evaluate(async () =>
+    [...(await document.fonts.ready)].filter((font) => font.status === 'loaded').length,
+  );
+  expect(fonts).toBeGreaterThan(0);
+  expect(violations).toEqual([]);
+
+  // Проверка самой проверки: нарушение CSP действительно попадает в список.
+  await page.evaluate(() => fetch('https://example.com/').catch(() => {}));
+  await expect.poll(() => violations.length).toBeGreaterThan(0);
+});
+
 // Единственный тест без подмены: собранное приложение само проверяет ввод. До модели дело не доходит.
 test('сервер отклоняет пустой текст', async ({ request }) => {
   const response = await request.post('/api/summarize', { data: { transcript: '   ' } });

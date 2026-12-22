@@ -5,6 +5,7 @@ const REQUEST_TIMEOUT_MS = 60_000;
 const NETWORK_MESSAGE =
   "Не удалось связаться с сервером. Проверьте интернет и попробуйте еще раз";
 const TIMEOUT_MESSAGE = "Обработка заняла слишком много времени. Попробуйте еще раз";
+const RATE_LIMITED_MESSAGE = "Сейчас слишком много запросов. Подождите минуту и попробуйте еще раз";
 const FAILED_MESSAGE = "Не получилось обработать текст. Попробуйте еще раз";
 
 export type SummaryOutcome =
@@ -35,7 +36,10 @@ export async function requestSummary(transcript: string): Promise<SummaryOutcome
 
     const apiError = apiErrorSchema.safeParse(body);
     if (apiError.success) return { ok: false, message: apiError.data.error.message };
-    return { ok: false, message: response.status === 504 ? TIMEOUT_MESSAGE : FAILED_MESSAGE };
+    // Ответ не от нашего роута, а от платформы: 429 дает Vercel Firewall, 504 таймаут функции.
+    if (response.status === 429) return { ok: false, message: RATE_LIMITED_MESSAGE };
+    if (response.status === 504) return { ok: false, message: TIMEOUT_MESSAGE };
+    return { ok: false, message: FAILED_MESSAGE };
   } catch {
     return { ok: false, message: controller.signal.aborted ? TIMEOUT_MESSAGE : NETWORK_MESSAGE };
   } finally {

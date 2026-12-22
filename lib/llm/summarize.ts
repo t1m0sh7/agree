@@ -5,7 +5,7 @@ import { LlmError, MissingApiKeyError } from "./errors";
 import { buildUserMessage, SYSTEM_PROMPT } from "./prompt";
 
 const DEFAULT_MODEL = "claude-sonnet-5-6";
-const MAX_TOKENS = 16_000; // сюда входят и рассуждения модели
+const MAX_TOKENS = 8_000; // ограничивает цену ответа; сюда входят и рассуждения модели
 const TOTAL_TIMEOUT_MS = 45_000;
 
 const outputFormat = zodOutputFormat(meetingSummarySchema);

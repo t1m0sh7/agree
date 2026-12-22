@@ -4,6 +4,9 @@ import { MAX_TRANSCRIPT_LENGTH, summarizeRequestSchema, type ApiError, type ApiE
 
 export const maxDuration = 60;
 
+// С запасом: 30 000 символов в JSON занимают не больше 180 КБ.
+const MAX_BODY_BYTES = 256 * 1024;
+
 const ERRORS: Record<ApiErrorCode, { status: number; message: string }> = {
   invalid_request: { status: 400, message: "Не удалось прочитать запрос. Обновите страницу и попробуйте еще раз" },
   empty_transcript: { status: 400, message: "Вставьте текст встречи, чтобы получить резюме" },
@@ -18,6 +21,10 @@ const ERRORS: Record<ApiErrorCode, { status: number; message: string }> = {
 };
 
 export async function POST(request: Request): Promise<Response> {
+  if (!isJson(request)) return errorResponse("invalid_request");
+  // Отсекаем большое тело до чтения. Без Content-Length сработает только проверка длины текста ниже.
+  if (Number(request.headers.get("content-length")) > MAX_BODY_BYTES) return errorResponse("transcript_too_long");
+
   const body = summarizeRequestSchema.safeParse(await request.json().catch(() => null));
   if (!body.success) return errorResponse("invalid_request");
 
@@ -32,6 +39,12 @@ export async function POST(request: Request): Promise<Response> {
     logFailure(code, error);
     return errorResponse(code);
   }
+}
+
+// Запрос с application/json чужой сайт без нашего разрешения (CORS) отправить не может, а с text/plain может.
+function isJson(request: Request): boolean {
+  const type = request.headers.get("content-type") ?? "";
+  return type.split(";")[0].trim().toLowerCase() === "application/json"; // после ";" бывает charset
 }
 
 function errorResponse(code: ApiErrorCode): Response {

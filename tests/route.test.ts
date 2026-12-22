@@ -12,11 +12,11 @@ const answer = {
   tasks: [{ title: 'Подготовить макет', assignee: 'Аня', deadline: null }],
 };
 
-function send(body: string): Promise<Response> {
+function send(body: string, headers: Record<string, string> = {}): Promise<Response> {
   return POST(
     new Request('http://localhost/api/summarize', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...headers },
       body,
     }),
   );
@@ -78,6 +78,23 @@ describe('неверный ввод не доходит до модели', () =
   );
 });
 
+// Иначе чужой сайт мог бы отправлять запросы из браузеров своих посетителей (simple request без CORS).
+describe('тип содержимого', () => {
+  it.each(['text/plain', 'text/plain;application/json', 'application/x-www-form-urlencoded', ''])(
+    'отклоняет %j',
+    async (type) => {
+      const response = await send('{"transcript":"Привет"}', { 'content-type': type });
+      await expectError(response, 400, 'invalid_request');
+      expect(summarize).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['application/json; charset=utf-8', 'Application/JSON'])('принимает %j', async (type) => {
+    const response = await send('{"transcript":"Привет"}', { 'content-type': type });
+    expect(response.status).toBe(200);
+  });
+});
+
 describe('длина текста', () => {
   it('30 000 символов принимает', async () => {
     expect((await sendTranscript('а'.repeat(30_000))).status).toBe(200);
@@ -86,6 +103,33 @@ describe('длина текста', () => {
   it('30 001 символ отклоняет', async () => {
     await expectError(await sendTranscript('а'.repeat(30_001)), 413, 'transcript_too_long');
     expect(summarize).not.toHaveBeenCalled();
+  });
+});
+
+describe('размер тела запроса', () => {
+  it('больше 256 КБ отклоняет, не читая тело', async () => {
+    const request = new Request('http://localhost/api/summarize', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'content-length': String(256 * 1024 + 1) },
+      body: '{"transcript":"Привет"}',
+    });
+    await expectError(await POST(request), 413, 'transcript_too_long');
+    expect(request.bodyUsed).toBe(false);
+    expect(summarize).not.toHaveBeenCalled();
+  });
+
+  // Самые «тяжелые» законные тексты: 30 000 символов, которые в JSON занимают больше всего места.
+  it.each([
+    ['кириллица', 'а', 60_017],
+    ['редкие символы по 3 байта', '한', 90_017],
+    ['кавычки', '"', 60_017],
+    ['управляющие символы, в JSON по 6 байт', '\u0001', 180_017],
+  ])('30 000 символов проходят: %s', async (_name, char, bytes) => {
+    const body = JSON.stringify({ transcript: char.repeat(30_000) });
+    expect(Buffer.byteLength(body)).toBe(bytes);
+
+    const response = await send(body, { 'content-length': String(bytes) });
+    expect(response.status).toBe(200);
   });
 });
 

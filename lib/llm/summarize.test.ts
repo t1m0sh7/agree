@@ -72,6 +72,7 @@ describe("summarizeMeeting", () => {
 
     const body = sentBody();
     expect(body.model).toBe("claude-sonnet-5-6");
+    expect(body.max_tokens).toBe(8_000); // верхняя граница цены ответа
     expect(body.output_config.format.type).toBe("json_schema");
     expect(body.system).not.toContain(EXAMPLE);
     expect(body.messages).toHaveLength(1);
