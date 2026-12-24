@@ -16,14 +16,14 @@ import "./meeting.css";
 
 const NEW_TASK = "new";
 
-/** Итог встречи: резюме, задачи и «Не договорились». Стоит и на главной, и на странице встречи. */
-export function MeetingView({ meetingId }: { meetingId: string }) {
-  const { meetings } = useMeetings();
-  const meeting = meetings.find(({ id }) => id === meetingId);
-  return meeting ? <Result meeting={meeting} /> : null;
-}
+/** isLocked: встреча не сохранена, поэтому правки пока некуда записывать. */
+type Props = { meeting: Meeting; isLocked?: boolean };
 
-function Result({ meeting }: { meeting: Meeting }) {
+/** Итог встречи: резюме, задачи и «Не договорились». Стоит и на главной, и на странице встречи. */
+export function MeetingView({ meeting: given, isLocked = false }: Props) {
+  const { meetings } = useMeetings();
+  // В списке встреча свежее. Нет ее там, если запись не удалась: тогда показываем то, что дали.
+  const meeting = meetings.find(({ id }) => id === given.id) ?? given;
   const [openId, setOpenId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -33,6 +33,9 @@ function Result({ meeting }: { meeting: Meeting }) {
   const unclear = tasks.filter((task) => !task.done && !isAgreed(task));
   const done = tasks.filter((task) => task.done).length;
   const people = peopleOf(meeting);
+  // Открыта одна форма, пока ее не закрыли: иначе недописанный текст пропал бы.
+  const isBusy = editingId === NEW_TASK || tasks.some((task) => task.id === editingId);
+  const canEdit = !isLocked && !isBusy;
 
   function edit(id: string) {
     setOpenId(null);
@@ -78,9 +81,10 @@ function Result({ meeting }: { meeting: Meeting }) {
                     task={task}
                     people={people}
                     onCancel={() => close(task.id)}
-                    onSave={(changed) => {
-                      void updateTask(meeting.id, { ...task, ...changed });
-                      close(task.id);
+                    onSave={async (changed) => {
+                      const isSaved = await updateTask(meeting.id, { ...task, ...changed });
+                      if (isSaved) close(task.id);
+                      return isSaved;
                     }}
                     onRemove={() => {
                       moveToTrash([row]);
@@ -94,6 +98,8 @@ function Result({ meeting }: { meeting: Meeting }) {
                   row={row}
                   index={index}
                   onEdit={() => edit(task.id)}
+                  canEdit={canEdit}
+                  isLocked={isLocked}
                   details={
                     task.quote || task.deadline
                       ? {
@@ -117,33 +123,36 @@ function Result({ meeting }: { meeting: Meeting }) {
             <TaskForm
               people={people}
               onCancel={() => close(NEW_TASK)}
-              onSave={(task) => {
-                void addTask(meeting.id, createTask(task));
-                close(NEW_TASK);
+              onSave={async (task) => {
+                const isSaved = await addTask(meeting.id, createTask(task));
+                if (isSaved) close(NEW_TASK);
+                return isSaved;
               }}
             />
           </div>
         ) : (
-          <button type="button" id="add-task" className="btn quiet" onClick={() => edit(NEW_TASK)}>
+          <button type="button" id="add-task" className="btn quiet" disabled={!canEdit} onClick={() => edit(NEW_TASK)}>
             <Icon name="plus" />
             <span className="tx">Добавить задачу</span>
           </button>
         )}
       </section>
 
-      {unclear.length > 0 ? <Unclear tasks={unclear} onEdit={edit} /> : null}
+      {unclear.length > 0 ? <Unclear tasks={unclear} canEdit={canEdit} onEdit={edit} /> : null}
     </div>
   );
 }
 
 /** Чего не хватает задачам. Сами задачи остаются в списке выше, здесь только напоминание. */
-function Unclear({ tasks, onEdit }: { tasks: StoredTask[]; onEdit: (id: string) => void }) {
+type UnclearProps = { tasks: StoredTask[]; canEdit: boolean; onEdit: (id: string) => void };
+
+function Unclear({ tasks, canEdit, onEdit }: UnclearProps) {
   return (
     <section className="unclear glass arrive">
       <h2 className="h2">Не договорились</h2>
       <div>
         {tasks.map((task) => (
-          <button key={task.id} type="button" onClick={() => onEdit(task.id)}>
+          <button key={task.id} type="button" disabled={!canEdit} onClick={() => onEdit(task.id)}>
             <span>{task.title}</span>
             <small>{missing(task)}</small>
             <span className="fix">Уточнить</span>

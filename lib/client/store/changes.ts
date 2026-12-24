@@ -4,12 +4,17 @@ import type { Meeting, StoredTask } from "./types";
 
 export type Change = (meetings: Meeting[]) => Meeting[];
 
+export const newestFirst: Change = (meetings) =>
+  meetings.toSorted((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+
+/** Новая встреча встает на свое место по дате: разобрать могли и давнюю. */
 export const saving =
   (meeting: Meeting): Change =>
   (meetings) =>
-    meetings.some(({ id }) => id === meeting.id)
-      ? meetings.map((item) => (item.id === meeting.id ? meeting : item))
-      : [meeting, ...meetings];
+    newestFirst([meeting, ...meetings.filter(({ id }) => id !== meeting.id)]);
+
+export const renaming = (id: string, title: string): Change =>
+  inMeeting(id, (meeting) => ({ ...meeting, title }));
 
 export const updatingTask = (meetingId: string, task: StoredTask): Change =>
   inMeeting(meetingId, (meeting) => ({

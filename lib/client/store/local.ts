@@ -6,6 +6,7 @@ import {
   addingTask,
   deletingTasks,
   removingMeeting,
+  renaming,
   saving,
   sharing,
   updatingTask,
@@ -51,6 +52,7 @@ export function createLocalStore(): MeetingStore {
   return {
     list: async () => read(),
     save: (meeting) => change(saving(meeting)),
+    renameMeeting: (id, title) => change(renaming(id, title)),
     updateTask: (meetingId, task) => change(updatingTask(meetingId, task)),
     addTask: (meetingId, task) => change(addingTask(meetingId, task)),
     deleteTasks: (ids) => change(deletingTasks(ids)),

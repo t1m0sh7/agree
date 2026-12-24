@@ -5,7 +5,7 @@ import { countDueDate } from "../deadline";
 import { meetingSummarySchema, taskSchema, type MeetingSummary } from "../schema";
 import { LlmError, MissingApiKeyError } from "./errors";
 import { buildUserMessage, SYSTEM_PROMPT } from "./prompt";
-import { findQuote } from "./quote";
+import { createQuoteFinder } from "./quote";
 
 const DEFAULT_MODEL = "claude-sonnet-5-6";
 const MAX_TOKENS = 12_000; // ограничивает цену ответа; сюда входят и рассуждения модели
@@ -45,20 +45,26 @@ function readSummary(response: Anthropic.Message, transcript: string, meetingDat
   }
   const text = response.content.find((block) => block.type === "text")?.text ?? "";
   const { title, summary, speakers, tasks } = outputFormat.parse(text); // не JSON или не по схеме: бросает AnthropicError
+  const findQuote = createQuoteFinder(transcript);
   return {
-    title,
-    summary,
+    title: clip(title, 200),
+    summary: clip(summary, 10_000),
     speakers,
     tasks: tasks.map((task) => ({
-      title: task.title,
-      assignee: task.assignee || null,
-      deadline: task.deadline || null,
+      title: clip(task.title, 1000),
+      assignee: clip(task.assignee, 200) || null,
+      deadline: clip(task.deadline, 500) || null,
       dueDate: countDueDate(task.deadline, meetingDate),
-      assignedBy: task.assignedBy || null,
-      approach: task.approach || null,
-      quote: findQuote(task.quote, transcript),
+      assignedBy: clip(task.assignedBy, 200) || null,
+      approach: clip(task.approach, 1000) || null,
+      quote: findQuote(task.quote),
     })),
   };
+}
+
+/** Приводит поле к тому, что примет база: пределы из supabase/schema.sql, без символа NUL. */
+function clip(text: string | null, max: number): string {
+  return (text ?? "").replaceAll("\0", "").slice(0, max).trim();
 }
 
 function toLlmError(error: unknown): unknown {

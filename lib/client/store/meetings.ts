@@ -1,10 +1,13 @@
 // Список встреч для всех страниц. Изменение видно сразу, запись идет следом.
 // Не записалось: изменение снимается, а пользователь видит, что случилось.
 import { useEffect } from "react";
+import { explainError } from "@/lib/client/auth-messages";
 import {
   addingTask,
   deletingTasks,
+  newestFirst,
   removingMeeting,
+  renaming,
   saving,
   sharing,
   updatingTask,
@@ -51,7 +54,7 @@ function change(apply: Change, write: (store: MeetingStore) => Promise<void>): P
       await write(store);
     } catch (error) {
       ok = error instanceof NotPersistedError; // изменение живо, но только в этой вкладке
-      notify(ok ? NOT_PERSISTED_MESSAGE : FAILED_MESSAGE);
+      notify(ok ? NOT_PERSISTED_MESSAGE : explainError(error, FAILED_MESSAGE));
     }
     if (ok) saved = apply(saved);
     waiting = waiting.filter((item) => item !== apply);
@@ -62,6 +65,8 @@ function change(apply: Change, write: (store: MeetingStore) => Promise<void>): P
 
 export const saveMeeting = (meeting: Meeting) =>
   change(saving(meeting), (to) => to.save(meeting));
+export const renameMeeting = (id: string, title: string) =>
+  change(renaming(id, title), (to) => to.renameMeeting(id, title));
 export const updateTask = (meetingId: string, task: StoredTask) =>
   change(updatingTask(meetingId, task), (to) => to.updateTask(meetingId, task));
 export const addTask = (meetingId: string, task: StoredTask) =>
@@ -86,9 +91,6 @@ export function reloadMeetings(): Promise<void> {
     }
   });
 }
-
-const newestFirst = (meetings: Meeting[]) =>
-  meetings.toSorted((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
 
 let started = false;
 
@@ -127,7 +129,7 @@ async function openStore() {
     ]);
     store = createSupabaseStore(client);
   } catch {
-    notify("Не удалось открыть аккаунт. Обновите страницу"); // встречи пока копятся в браузере
+    notify("Не удалось открыть аккаунт, встречи пока сохраняются в этом браузере. Обновите страницу");
   }
 }
 
@@ -146,13 +148,12 @@ async function countGuestMeetings() {
   guestCount.set(session.get().status === "user" ? (await localStore.list()).length : 0);
 }
 
-/** Переносит их в аккаунт. Из браузера убирает только то, что записалось. */
+/** Переносит их в аккаунт. Из браузера убирает только то, что записалось. true: перенеслись все. */
 export async function moveGuestMeetings(): Promise<boolean> {
   if (store === localStore) return false;
   for (const meeting of await localStore.list()) {
-    if (!(await saveMeeting(meeting))) return false;
-    await localStore.removeMeeting(meeting.id).catch(() => {});
+    if (await saveMeeting(meeting)) await localStore.removeMeeting(meeting.id).catch(() => {});
     await countGuestMeetings();
   }
-  return true;
+  return guestCount.get() === 0;
 }

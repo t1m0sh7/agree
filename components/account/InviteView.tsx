@@ -11,6 +11,7 @@ import { loadSupabase, startSession, useSession } from "@/lib/client/store/sessi
 import { reloadTeam } from "@/lib/client/store/team";
 import { isSupabaseEnabled } from "@/lib/supabase/enabled";
 import type { Invite } from "@/lib/supabase/team";
+import { LoadingPanel } from "./LoadingPanel";
 import { NoAccounts } from "./NoAccounts";
 import "./account.css";
 
@@ -63,7 +64,14 @@ export function InviteView({ token }: { token: string }) {
       </Card>
     );
   }
-  if (state.status === "loading") return null;
+  if (state.status === "loading") {
+    return (
+      <section className="view">
+        <PageHead title="Приглашение" />
+        <LoadingPanel />
+      </section>
+    );
+  }
   if (state.status === "problem") {
     return (
       <Card title="Приглашение не сработало" text={state.text}>

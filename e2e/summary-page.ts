@@ -1,4 +1,5 @@
-import type { Locator, Page, Route } from '@playwright/test';
+import { expect, type Locator, type Page, type Route } from '@playwright/test';
+import type { Task } from '../lib/schema';
 
 export const EXAMPLE_ANSWER = {
   title: 'Обсуждение планов',
@@ -10,7 +11,27 @@ export const EXAMPLE_ANSWER = {
   ],
 };
 
+/** Ответ сервера с задачами. Чего в задаче не указали, того на встрече не назвали. */
+export function answer(tasks: (Partial<Task> & { title: string })[], rest: { title?: string; summary?: string } = {}) {
+  const empty = { assignee: null, deadline: null, assignedBy: null, approach: null, dueDate: null, quote: null };
+  return { ...EXAMPLE_ANSWER, ...rest, tasks: tasks.map((task) => ({ ...empty, ...task })) };
+}
+
 export const apiError = (code: string, message: string) => ({ error: { code, message } });
+
+/** toBeVisible не смотрит на opacity. Здесь элемент и все его родители должны быть непрозрачны. */
+export async function expectSeen(element: Locator) {
+  await expect(element).toBeVisible();
+  const opacity = () =>
+    element.evaluate((node) => {
+      let result = 1;
+      for (let item: Element | null = node; item; item = item.parentElement) {
+        result *= Number(getComputedStyle(item).opacity);
+      }
+      return result;
+    });
+  await expect.poll(opacity, { message: 'элемент прозрачный' }).toBeGreaterThan(0.95);
+}
 
 type Handler = (route: Route, attempt: number) => Promise<void>;
 
@@ -18,6 +39,8 @@ type Handler = (route: Route, attempt: number) => Promise<void>;
 export class SummaryPage {
   /** Тексты, которые клиент отправил на сервер. */
   readonly sent: string[] = [];
+  /** Дата встречи из каждого запроса. */
+  readonly sentDates: (string | undefined)[] = [];
   readonly input: Locator;
   readonly submit: Locator;
   readonly alert: Locator;
@@ -30,6 +53,8 @@ export class SummaryPage {
   readonly replaceOwnText: Locator;
   readonly outdated: Locator;
   readonly counter: Locator;
+  readonly copy: Locator;
+  readonly copied: Locator;
   /** Элемент с фокусом. Если фокус потерян (на body), не находит ничего. */
   readonly focused: Locator;
 
@@ -47,6 +72,8 @@ export class SummaryPage {
     this.replaceOwnText = page.getByRole('button', { name: 'Заменить', exact: true });
     this.outdated = page.getByText('Текст в поле изменился');
     this.counter = page.getByText(/^\s*[\d\s]+ \/ 100\s000/);
+    this.copy = page.getByRole('button', { name: 'Скопировать итоги' });
+    this.copied = page.getByRole('button', { name: 'Скопировано' });
     this.focused = page.locator(':focus');
   }
 
@@ -54,12 +81,23 @@ export class SummaryPage {
     return this.page.getByRole('listitem').filter({ hasText: title });
   }
 
+  /** Все, что карточка сообщает о задаче, без подписей кнопок и украшений. */
+  facts(title: string): Promise<string> {
+    return this.task(title).evaluate((card) => {
+      const copy = card.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll('button, [aria-hidden="true"]').forEach((element) => element.remove());
+      return copy.textContent.trim();
+    });
+  }
+
   async open(
     handler: Handler = (route) => route.fulfill({ json: EXAMPLE_ANSWER }),
     waitUntil: 'load' | 'domcontentloaded' = 'load',
   ) {
     await this.page.route('**/api/summarize', async (route) => {
-      this.sent.push(route.request().postDataJSON().transcript);
+      const { transcript, meetingDate } = route.request().postDataJSON();
+      this.sent.push(transcript);
+      this.sentDates.push(meetingDate);
       await handler(route, this.sent.length);
     });
     await this.page.goto('/', { waitUntil });

@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { ConfirmDialog } from "@/components/tasks/ConfirmDialog";
 import { Fold } from "@/components/ui/Fold";
 import { Icon } from "@/components/ui/Icon";
 import { formatDay } from "@/lib/client/dates";
-import { removeMeeting, shareWithTeam } from "@/lib/client/store/meetings";
+import { removeMeeting, renameMeeting, shareWithTeam } from "@/lib/client/store/meetings";
 import { notify } from "@/lib/client/store/notice";
+import { useSession } from "@/lib/client/store/session";
 import { useTeam } from "@/lib/client/store/team";
 import type { Meeting } from "@/lib/client/store/types";
 import { MeetingView } from "./MeetingView";
@@ -34,6 +35,8 @@ function Page({ meeting, onRemove }: { meeting: Meeting; onRemove: () => void })
   const router = useRouter();
   const [isAsking, setIsAsking] = useState(false);
   const [isTextOpen, setIsTextOpen] = useState(false);
+  const [isRenaming, setIsRenaming] = useState(false);
+  const canRemove = useCanRemove(meeting);
 
   async function remove() {
     onRemove();
@@ -43,15 +46,25 @@ function Page({ meeting, onRemove }: { meeting: Meeting; onRemove: () => void })
 
   return (
     <section className="view">
-      <PageHead title={meeting.title} sub={formatDay(meeting.date)}>
-        {meeting.isMine === false ? null : <ShareButton meeting={meeting} />}
-        <button type="button" className="btn quiet" onClick={() => setIsAsking(true)}>
-          <Icon name="bin" />
-          <span className="tx">Удалить встречу</span>
-        </button>
-      </PageHead>
+      {isRenaming ? (
+        <RenameForm meeting={meeting} onClose={() => setIsRenaming(false)} />
+      ) : (
+        <PageHead title={meeting.title} sub={formatDay(meeting.date)}>
+          <button type="button" className="btn quiet" onClick={() => setIsRenaming(true)}>
+            <Icon name="edit" />
+            <span className="tx">Переименовать</span>
+          </button>
+          {meeting.isMine === false ? null : <ShareButton meeting={meeting} />}
+          {canRemove ? (
+            <button type="button" className="btn quiet" onClick={() => setIsAsking(true)}>
+              <Icon name="bin" />
+              <span className="tx">Удалить встречу</span>
+            </button>
+          ) : null}
+        </PageHead>
+      )}
 
-      <MeetingView meetingId={meeting.id} />
+      <MeetingView meeting={meeting} />
 
       <section className="transcript glass">
         <button
@@ -78,6 +91,39 @@ function Page({ meeting, onRemove }: { meeting: Meeting; onRemove: () => void })
         />
       ) : null}
     </section>
+  );
+}
+
+/** Те же права, что в базе: общую встречу удаляет ее автор или владелец команды. */
+function useCanRemove({ teamId, isMine }: Meeting): boolean {
+  const { team } = useTeam();
+  const session = useSession();
+  if (teamId === null || isMine !== false) return true;
+  return session.status === "user" && team?.id === teamId && team.ownerId === session.id;
+}
+
+function RenameForm({ meeting, onClose }: { meeting: Meeting; onClose: () => void }) {
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const title = String(new FormData(event.currentTarget).get("title")).trim();
+    if (title && title !== meeting.title) void renameMeeting(meeting.id, title);
+    onClose(); // пустое название не сохраняем: остается прежнее
+  }
+
+  return (
+    <form
+      className="rename glass arrive"
+      onSubmit={submit}
+      onKeyDown={(event) => event.key === "Escape" && onClose()}
+    >
+      <input name="title" aria-label="Название встречи" defaultValue={meeting.title} maxLength={200} autoFocus autoComplete="off" />
+      <button type="button" className="btn quiet" onClick={onClose}>
+        <span className="tx">Отмена</span>
+      </button>
+      <button type="submit" className="btn main">
+        <span className="tx">Сохранить</span>
+      </button>
+    </form>
   );
 }
 

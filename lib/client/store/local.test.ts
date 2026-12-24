@@ -45,6 +45,16 @@ it("правка, корзина, добавление и удаление за�
   expect(await store.list()).toEqual([]);
 });
 
+it("переименование меняет только название, давняя встреча встает по дате", async () => {
+  const store = createLocalStore();
+  const recent = meeting();
+  const old = { ...meeting(), date: "2025-01-10" };
+  await store.save(recent);
+  await store.save(old);
+  await store.renameMeeting(recent.id, "Другое");
+  expect(await store.list()).toEqual([{ ...recent, title: "Другое" }, old]);
+});
+
 it.each(["{не json", '{"a":1}', "null", "7"])("битые данные это пустой список: %s", async (raw) => {
   saved.set(LOCAL_KEY, raw);
   expect(await createLocalStore().list()).toEqual([]);

@@ -13,6 +13,11 @@ export function today(now = new Date()): string {
   return local.toISOString().slice(0, 10);
 }
 
+/** Границы те же, что на сервере: они отсекают опечатки в годе. */
+export const MIN_DAY = "2000-01-01";
+export const MAX_DAY = "2099-12-31";
+export const isMeetingDay = (day: string) => day >= MIN_DAY && day <= MAX_DAY;
+
 /** «24 декабря»; если год не текущий, «24 декабря 2025». */
 export function formatDay(day: string, now = today()): string {
   const [year, month, date] = day.split("-").map(Number);

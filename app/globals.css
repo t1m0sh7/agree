@@ -879,40 +879,6 @@ button.from:hover,
   transition: opacity var(--d-fade);
 }
 
-/* Срок числом, слова со встречи в подсказке */
-.said {
-  cursor: help;
-}
-.due {
-  justify-self: start;
-  font-size: 15px;
-  text-align: left;
-  color: var(--ink-2);
-}
-.due.said {
-  text-decoration: underline dotted;
-  text-decoration-color: var(--ink-2);
-  text-underline-offset: 4px;
-}
-.said-tip {
-  position: fixed;
-  z-index: 40;
-  left: 0;
-  top: 0;
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(8px) scale(0.96);
-  transition:
-    opacity var(--d-exit),
-    transform var(--d-fade) var(--e-arrive),
-    visibility var(--d-exit);
-}
-.said-tip.on {
-  opacity: 1;
-  visibility: visible;
-  transform: none;
-}
-
 .glass-pill {
   --r: var(--r-pill);
   --k: 1;

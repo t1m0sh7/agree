@@ -1,4 +1,4 @@
-import { LlmError } from "@/lib/llm/errors";
+import { LlmError, MissingApiKeyError } from "@/lib/llm/errors";
 import { summarizeMeeting } from "@/lib/llm/summarize";
 import { MAX_TRANSCRIPT_LENGTH, summarizeRequestSchema, type ApiError, type ApiErrorCode } from "@/lib/schema";
 import { GUEST_LIMIT, takeAttempt, USER_LIMIT } from "@/lib/server/limits";
@@ -11,6 +11,7 @@ const MAX_BODY_BYTES = 640 * 1024;
 
 const ERRORS: Record<ApiErrorCode, { status: number; message: string }> = {
   invalid_request: { status: 400, message: "Не удалось прочитать запрос. Обновите страницу и попробуйте еще раз" },
+  invalid_meeting_date: { status: 400, message: "Проверьте дату встречи" },
   empty_transcript: { status: 400, message: "Вставьте текст встречи, чтобы получить резюме" },
   transcript_too_long: {
     status: 413,
@@ -34,9 +35,13 @@ export async function POST(request: Request): Promise<Response> {
   if (Number(request.headers.get("content-length")) > MAX_BODY_BYTES) return errorResponse("transcript_too_long");
 
   const body = summarizeRequestSchema.safeParse(await request.json().catch(() => null));
-  if (!body.success) return errorResponse("invalid_request");
+  if (!body.success) {
+    const onlyDate = body.error.issues.every((issue) => issue.path[0] === "meetingDate");
+    return errorResponse(onlyDate ? "invalid_meeting_date" : "invalid_request");
+  }
 
-  const { transcript, meetingDate = null } = body.data;
+  const { meetingDate = null } = body.data;
+  const transcript = body.data.transcript.replaceAll("\0", ""); // символ NUL база не хранит
   if (!transcript.trim()) return errorResponse("empty_transcript");
   if (transcript.length > MAX_TRANSCRIPT_LENGTH) return errorResponse("transcript_too_long");
 
@@ -48,9 +53,16 @@ export async function POST(request: Request): Promise<Response> {
   } catch (error) {
     const code = error instanceof LlmError ? error.code : "internal";
     logFailure(code, error);
-    await attempt.giveBack();
+    if (modelDidNotRun(error)) await attempt.giveBack();
     return errorResponse(code);
   }
+}
+
+// Попытку возвращаем, только если модель точно не работала. Оборванный ответ и таймаут уже оплачены:
+// возвращая их, мы дали бы одному гостю исчерпать общий лимит.
+function modelDidNotRun(error: unknown): boolean {
+  if (error instanceof MissingApiKeyError) return true;
+  return error instanceof LlmError && (error.reason === "connection" || error.reason.startsWith("api_"));
 }
 
 // Запрос с application/json чужой сайт без нашего разрешения (CORS) отправить не может, а с text/plain может.

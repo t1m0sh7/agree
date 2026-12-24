@@ -1,4 +1,4 @@
-import { getAdminClient, readUser } from "@/lib/server/supabase";
+import { errorLabel, getAdminClient, readUser } from "@/lib/server/supabase";
 
 /**
  * Удаляет аккаунт того, чей токен пришел. Личные встречи база удаляет следом (on delete cascade),
@@ -22,7 +22,7 @@ export async function POST(request: Request): Promise<Response> {
     if (error) throw error;
     return new Response(null, { status: 204 });
   } catch (error) {
-    console.error("[account/delete]", (error as { code?: string }).code);
+    console.error("[account/delete]", errorLabel(error));
     return errorResponse(500, "internal", "Не получилось удалить аккаунт. Попробуйте еще раз позже");
   }
 }

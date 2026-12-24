@@ -39,6 +39,7 @@ export const meetingSummarySchema = z.object({
 
 export const apiErrorCodeSchema = z.enum([
   "invalid_request",
+  "invalid_meeting_date",
   "empty_transcript",
   "transcript_too_long",
   "rate_limited",

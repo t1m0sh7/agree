@@ -3,14 +3,14 @@ import { createMeeting } from "./meeting";
 import type { Meeting, MeetingStore } from "./types";
 
 // Настоящий код списка, но вместо базы управляемая подделка.
-const remote = { meetings: [] as Meeting[], fail: false, calls: 0 };
+const remote = { meetings: [] as Meeting[], fail: false, reason: "network", calls: 0 };
 const write = async () => {
   remote.calls++;
-  if (remote.fail) throw new Error("network");
+  if (remote.fail) throw new Error(remote.reason);
 };
 const fakeStore: MeetingStore = {
   list: async () => remote.meetings,
-  save: write, updateTask: write, addTask: write, deleteTasks: write, removeMeeting: write, shareWithTeam: write,
+  save: write, renameMeeting: write, updateTask: write, addTask: write, deleteTasks: write, removeMeeting: write, shareWithTeam: write,
 };
 const auth = {
   getSession: async () => ({ data: { session: { user: { id: "u1", email: "a@b.ru" } } } }),
@@ -33,7 +33,7 @@ async function open() {
 }
 
 beforeEach(() => {
-  Object.assign(remote, { meetings: [], fail: false, calls: 0 });
+  Object.assign(remote, { meetings: [], fail: false, reason: "network", calls: 0 });
   vi.stubGlobal("addEventListener", () => {});
   vi.stubGlobal("document", { hidden: false, addEventListener: () => {} });
   const saved = new Map<string, string>();
@@ -62,6 +62,13 @@ it("база отказала: изменение снимается, следу
   remote.fail = false;
   await updateTask(meeting.id, { ...meeting.tasks[0], title: "Другое" });
   expect(peekMeetings()[0].tasks[0].title).toBe("Другое");
+});
+
+it("причину, которую назвала база, показываем словами", async () => {
+  Object.assign(remote, { fail: true, reason: "too_many_meetings" });
+  const { saveMeeting, notice } = await open();
+  expect(await saveMeeting(sample())).toBe(false);
+  expect(notice.get()?.text).toContain("уже 500 встреч");
 });
 
 it("вышел из аккаунта: его встречи исчезают сразу", async () => {

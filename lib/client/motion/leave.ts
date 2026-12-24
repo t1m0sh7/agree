@@ -1,4 +1,7 @@
-/** Плавно убирает элементы перед сменой экрана. Обещание выполняется, когда они погасли. */
+/**
+ * Плавно убирает элементы перед сменой экрана. Обещание выполняется, когда они погасли.
+ * Элементы так и остаются погасшими, поэтому сразу после этого их надо убрать со страницы.
+ */
 export async function leave(elements: Iterable<Element>): Promise<void> {
   const visible = [...elements].filter((element) => {
     const { top, bottom } = element.getBoundingClientRect();

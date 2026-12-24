@@ -20,6 +20,7 @@ export type Meeting = {
 export interface MeetingStore {
   list(): Promise<Meeting[]>;
   save(meeting: Meeting): Promise<void>;
+  renameMeeting(id: string, title: string): Promise<void>;
   updateTask(meetingId: string, task: StoredTask): Promise<void>;
   addTask(meetingId: string, task: StoredTask): Promise<void>;
   deleteTasks(ids: string[]): Promise<void>; // навсегда; корзина это updateTask с deletedAt

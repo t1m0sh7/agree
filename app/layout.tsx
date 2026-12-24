@@ -5,7 +5,6 @@ import { AppNotices } from "@/components/account/AppNotices";
 import { Logo } from "@/components/shell/Logo";
 import { Menu } from "@/components/shell/Menu";
 import { Room } from "@/components/shell/Room";
-import { SaidTip } from "@/components/shell/SaidTip";
 import { SmoothScroll } from "@/components/shell/SmoothScroll";
 import { fontVariables } from "./fonts";
 import "lenis/dist/lenis.css";
@@ -38,7 +37,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         </main>
         <Menu />
         <AppNotices />
-        <SaidTip />
         <SmoothScroll />
       </body>
     </html>

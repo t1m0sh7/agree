@@ -81,6 +81,12 @@
 .task-form em {
   margin-top: 5px;
 }
+.task-form small button {
+  margin-left: 10px;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .task-form em {
   display: block;
   padding-left: 14px;
@@ -122,10 +128,21 @@
     font-size: 30px;
     line-height: 34px;
   }
-  .task-form label:not(.wide) {
+  .task-form > :not(.wide) {
     grid-column: 1 / -1;
   }
   .form-acts .btn {
     --px: 14px;
+  }
+}
+
+/* На телефоне панель действий короче: слово не видно, но в имени кнопки оно остается */
+@media (max-width: 767px) {
+  .menu-deck-row .long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }

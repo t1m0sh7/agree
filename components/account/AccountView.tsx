@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PageHead } from "@/components/meeting/PageHead";
 import { ConfirmDialog } from "@/components/tasks/ConfirmDialog";
-import { explainError } from "@/lib/client/auth-messages";
+import { explainError, explainResponse } from "@/lib/client/auth-messages";
 import { plural } from "@/lib/client/plural";
 import { notify } from "@/lib/client/store/notice";
 import { getAccessToken, loadSupabase, startSession, useSession } from "@/lib/client/store/session";
 import { isSupabaseEnabled } from "@/lib/supabase/enabled";
+import { LoadingPanel } from "./LoadingPanel";
 import { NoAccounts } from "./NoAccounts";
 import { TeamPanel } from "./TeamPanel";
 import { useGuestMeetings } from "./use-guest-meetings";
@@ -20,7 +21,14 @@ export function AccountView() {
   useEffect(() => void startSession(), []);
 
   if (!isSupabaseEnabled) return <NoAccounts />;
-  if (session.status === "loading") return null;
+  if (session.status === "loading") {
+    return (
+      <section className="view">
+        <PageHead title="Аккаунт" />
+        <LoadingPanel />
+      </section>
+    );
+  }
   if (session.status === "guest") return <Guest />;
   return (
     <section className="view">
@@ -114,7 +122,7 @@ async function deleteAccount(): Promise<string | null> {
       method: "POST",
       headers: { Authorization: `Bearer ${await getAccessToken()}` },
     });
-    if (!response.ok) return explainError((await response.json()).error);
+    if (!response.ok) return explainResponse(await response.json());
     await signOut();
     return null;
   } catch (error) {

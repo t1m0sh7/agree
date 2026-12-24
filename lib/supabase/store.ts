@@ -1,7 +1,8 @@
 // Встречи вошедшего человека в базе. Кому что можно, решает supabase/schema.sql, а не этот файл.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Meeting, MeetingStore, StoredTask } from "@/lib/client/store/types";
-import type { Speaker } from "@/lib/schema";
+import { z } from "zod";
+import { speakerSchema } from "@/lib/schema";
 
 type TaskRow = {
   id: string;
@@ -25,7 +26,7 @@ type MeetingRow = {
   created_at: string;
   transcript: string;
   summary: string;
-  speakers: Speaker[];
+  speakers: unknown[];
   tasks: TaskRow[];
 };
 
@@ -44,11 +45,11 @@ export function createSupabaseStore(client: SupabaseClient): MeetingStore {
         .order("created_at", { referencedTable: "tasks" })
         .overrideTypes<MeetingRow[], { merge: false }>();
       if (error) throw error;
-      return data.map((row) => toMeeting(row, auth.session?.user.id));
+      return readRows(data, (row) => toMeeting(row, auth.session?.user.id));
     },
 
     async save(meeting) {
-      const { error } = await client.rpc("save_meeting", {
+      const { error } = await client.rpc("save_meeting", clean({
         p_meeting: {
           id: meeting.id,
           title: meeting.title,
@@ -59,15 +60,25 @@ export function createSupabaseStore(client: SupabaseClient): MeetingStore {
           speakers: meeting.speakers,
         },
         p_tasks: meeting.tasks.map((task, position) => ({ ...toRow(task), position })),
-      });
+      }));
       if (error) throw error;
+    },
+
+    /** Только название: полная запись затерла бы то, что тем временем изменили коллеги. */
+    async renameMeeting(id, title) {
+      const { data, error } = await client
+        .from("meetings")
+        .update(clean({ title }))
+        .eq("id", id)
+        .select("id");
+      mustChange(data, error);
     },
 
     async updateTask(meetingId, task) {
       const { id, ...fields } = toRow(task);
       const { data, error } = await client
         .from("tasks")
-        .update(fields)
+        .update(clean(fields))
         .eq("id", id)
         .eq("meeting_id", meetingId)
         .select("id");
@@ -77,7 +88,7 @@ export function createSupabaseStore(client: SupabaseClient): MeetingStore {
     async addTask(meetingId, task) {
       const { error } = await client
         .from("tasks")
-        .insert({ ...toRow(task), meeting_id: meetingId });
+        .insert(clean({ ...toRow(task), meeting_id: meetingId }));
       if (error) throw error;
     },
 
@@ -104,6 +115,27 @@ function mustChange(rows: unknown[] | null, error: Error | null) {
   if (!rows?.length) throw new Error("not_allowed");
 }
 
+/**
+ * Коллега может записать в общую встречу что угодно в обход интерфейса.
+ * Испорченную строку пропускаем, чтобы она не прятала остальные.
+ */
+function readRows<Row, Item>(rows: Row[], read: (row: Row) => Item): Item[] {
+  return rows.flatMap((row) => {
+    try {
+      return [read(row)];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/** Символ NUL и половинки эмодзи Postgres не хранит и отклонил бы из-за них всю запись. */
+function clean<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value), (_key, item) =>
+    typeof item === "string" ? item.replaceAll("\0", "").toWellFormed() : item,
+  );
+}
+
 const toRow = (task: StoredTask): TaskRow => ({
   id: task.id,
   title: task.title,
@@ -122,7 +154,7 @@ const toTask = (row: TaskRow): StoredTask => ({
   title: row.title,
   assignee: row.assignee,
   deadline: row.deadline,
-  dueDate: row.due_date,
+  dueDate: row.due_date && toDay(row.due_date),
   assignedBy: row.assigned_by,
   approach: row.approach,
   quote: row.quote,
@@ -133,15 +165,17 @@ const toTask = (row: TaskRow): StoredTask => ({
 const toMeeting = (row: MeetingRow, userId?: string): Meeting => ({
   id: row.id,
   title: row.title,
-  date: row.meeting_date,
+  date: toDay(row.meeting_date),
   createdAt: toIso(row.created_at),
   transcript: row.transcript,
   summary: row.summary,
-  speakers: row.speakers,
-  tasks: row.tasks.map(toTask),
+  speakers: readRows(row.speakers, (speaker) => speakerSchema.parse(speaker)),
+  tasks: readRows(row.tasks, toTask),
   teamId: row.team_id,
   isMine: row.created_by === userId,
 });
+
+const toDay = (day: string) => z.iso.date().parse(day);
 
 /** База пишет время как 10:00:00+00:00, а гостевое хранилище как 10:00:00.000Z. */
 const toIso = (time: string) => new Date(time).toISOString();

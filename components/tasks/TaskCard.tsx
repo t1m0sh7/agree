@@ -16,11 +16,13 @@ type Props = {
   /** Кнопка под названием и то, что она раскрывает. */
   details?: { label: string; open: boolean; onToggle: () => void; content: ReactNode };
   onEdit?: () => void;
+  canEdit?: boolean; // false: уже открыта другая форма
+  isLocked?: boolean; // встреча не сохранена, отметку записать некуда
   selection?: { active: boolean; picked: boolean; onToggle: (range: boolean) => void };
   inTrash?: boolean;
 };
 
-export function TaskCard({ row, index, details, onEdit, selection, inTrash }: Props) {
+export function TaskCard({ row, index, details, onEdit, canEdit = true, isLocked, selection, inTrash }: Props) {
   const { task, meeting } = row;
   const isSelecting = selection?.active ?? false;
   const detailsId = `details-${task.id}`;
@@ -56,6 +58,7 @@ export function TaskCard({ row, index, details, onEdit, selection, inTrash }: Pr
           <button
             type="button"
             className="tick"
+            disabled={isLocked}
             role="checkbox"
             aria-checked={task.done}
             aria-label={`Сделано: ${task.title}`}
@@ -88,7 +91,7 @@ export function TaskCard({ row, index, details, onEdit, selection, inTrash }: Pr
                 </button>
               ) : null}
               {onEdit ? (
-                <button type="button" className="from" onClick={onEdit} aria-label={`Изменить: ${task.title}`}>
+                <button type="button" className="from" disabled={!canEdit} onClick={onEdit} aria-label={`Изменить: ${task.title}`}>
                   Изменить
                 </button>
               ) : null}

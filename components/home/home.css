@@ -205,6 +205,10 @@ p.strip {
   max-width: 400px;
   text-wrap: pretty;
 }
+.entry-note strong {
+  color: var(--ink);
+  font-weight: 500;
+}
 .entry-note label {
   display: flex;
   align-items: center;
@@ -227,6 +231,9 @@ p.strip {
 .output {
   outline: none;
   padding-top: 18px;
+}
+.output .strip {
+  margin: 0 auto 14px;
 }
 .output > div:empty {
   display: none;

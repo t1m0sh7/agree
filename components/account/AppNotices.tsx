@@ -14,11 +14,12 @@ const SHOW_WITH_UNDO_MS = 7_000;
 /** Сообщения над меню, одни на все страницы. */
 export function AppNotices() {
   const current = useValue(notice);
+  const [isDeclined, setIsDeclined] = useState(false);
   return (
     <>
       {/* Область всегда на странице, иначе читалка не объявит первое сообщение. */}
       <div role="status">{current ? <Toast key={current.id} text={current.text} undo={current.undo} /> : null}</div>
-      {current ? null : <MoveQuestion />}
+      {current || isDeclined ? null : <MoveQuestion onDecline={() => setIsDeclined(true)} />}
     </>
   );
 }
@@ -32,8 +33,10 @@ function Toast({ text, undo }: { text: string; undo?: () => void }) {
   }
 
   // Пока на сообщении курсор или фокус, оно не исчезает.
+  // На телефоне :hover залипает после касания, поэтому там смотрим только на фокус.
   useEffect(() => {
-    const isHeld = () => box.current?.matches(":hover, :focus-within");
+    const held = matchMedia("(hover: hover)").matches ? ":hover, :focus-within" : ":focus-within";
+    const isHeld = () => box.current?.matches(held);
     let timer = setTimeout(function hide() {
       if (isHeld()) timer = setTimeout(hide, 1_500);
       else notice.set(null);
@@ -65,16 +68,15 @@ function Toast({ text, undo }: { text: string; undo?: () => void }) {
   );
 }
 
-function MoveQuestion() {
+function MoveQuestion({ onDecline }: { onDecline: () => void }) {
   const { count, isMoving, move } = useGuestMeetings();
-  const [isDeclined, setIsDeclined] = useState(false);
   const isOnAccountPage = usePathname() === "/account"; // там об этом отдельный блок
-  if (count === 0 || isDeclined || isOnAccountPage) return null;
+  if (count === 0 || isOnAccountPage) return null;
 
   return (
     <div className="toast glass arrive move-question" role="group" aria-label="Встречи из этого браузера">
       <span className="notice-text">Перенести {plural(count, "встречу", "встречи", "встреч")} в аккаунт?</span>
-      <button type="button" className="btn quiet" onClick={() => setIsDeclined(true)}>
+      <button type="button" className="btn quiet" onClick={onDecline}>
         <span className="tx">Не сейчас</span>
       </button>
       <button type="button" className="btn main" disabled={isMoving} onClick={move}>

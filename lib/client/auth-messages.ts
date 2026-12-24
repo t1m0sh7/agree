@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 // Коды Supabase и нашей базы превращаем в слова, по которым понятно, что делать.
 const MESSAGES: Record<string, string> = {
   // Вход и регистрация
@@ -11,6 +13,9 @@ const MESSAGES: Record<string, string> = {
   over_request_rate_limit: "Слишком много попыток. Подождите минуту и попробуйте еще раз",
   over_email_send_rate_limit: "Слишком много регистраций подряд. Подождите немного",
   signup_disabled: "Регистрация сейчас закрыта",
+  // Встречи и задачи
+  too_many_meetings: "В аккаунте уже 500 встреч, больше сохранить нельзя. Удалите ненужные",
+  too_many_tasks: "Во встрече уже 500 задач, больше добавить нельзя",
   // Команда
   not_allowed: "На это нет прав. Обновите страницу",
   already_in_team: "Вы уже состоите в другой команде. Сначала выйдите из нее",
@@ -22,10 +27,18 @@ const MESSAGES: Record<string, string> = {
 
 const UNKNOWN = "Не получилось. Проверьте интернет и попробуйте еще раз";
 
-export function explainError(error: unknown): string {
-  if (typeof error !== "object" || error === null) return UNKNOWN;
+export function explainError(error: unknown, unknown = UNKNOWN): string {
+  if (typeof error !== "object" || error === null) return unknown;
   const { code, message } = error as { code?: string; message?: string };
-  return MESSAGES[code ?? ""] ?? MESSAGES[message ?? ""] ?? UNKNOWN;
+  return MESSAGES[code ?? ""] ?? MESSAGES[message ?? ""] ?? unknown;
+}
+
+const serverErrorSchema = z.object({ error: z.object({ message: z.string().trim().min(1) }) });
+
+/** Ответ нашего сервера: message уже написан для человека, код знать не нужно. */
+export function explainResponse(body: unknown): string {
+  const parsed = serverErrorSchema.safeParse(body);
+  return parsed.success ? parsed.data.error.message : UNKNOWN;
 }
 
 /** После входа возвращаем только на приглашение: чужой адрес сюда подставить нельзя. */

@@ -1,5 +1,5 @@
 import { test as base, expect } from '@playwright/test';
-import { EXAMPLE_ANSWER, SummaryPage, apiError } from './summary-page';
+import { EXAMPLE_ANSWER, SummaryPage, answer, apiError, expectSeen } from './summary-page';
 
 const test = base.extend<{ app: SummaryPage }>({
   app: async ({ page }, provide) => provide(new SummaryPage(page)),
@@ -88,6 +88,23 @@ test.describe('ввод', () => {
 });
 
 test.describe('загрузка и результат', () => {
+  test('вместе с текстом уходит дата встречи: сегодня или выбранная', async ({ app, page }) => {
+    await page.clock.setFixedTime('2026-12-24T12:00:00');
+    await app.open();
+    await app.input.fill(EXAMPLE_TEXT);
+    await expect(page.getByLabel('Дата встречи')).toHaveValue('2026-12-24');
+    await app.submit.click();
+    await expect(app.summaryHeading).toBeVisible();
+
+    await page.getByRole('button', { name: 'Разобрать другую встречу' }).click();
+    await expect(app.input).toHaveValue('');
+    await page.getByLabel('Дата встречи').fill('2026-12-21');
+    await app.summarize(OWN_TEXT);
+    await expect(app.summaryHeading).toBeVisible();
+    expect(app.sent).toEqual([EXAMPLE_TEXT, OWN_TEXT]);
+    expect(app.sentDates).toEqual(['2026-12-24', '2026-12-21']);
+  });
+
   test('пока ждем ответ, видна загрузка и кнопка заблокирована', async ({ app, page }) => {
     let respond = () => {};
     const ready = new Promise<void>((resolve) => (respond = resolve));
@@ -145,7 +162,8 @@ test.describe('загрузка и результат', () => {
     await expect(app.task('Отправить смету')).toContainText('до среды');
     await expect(app.task('Обновить цены')).toContainText('к концу месяца');
     await expect(app.task('Обновить цены')).not.toContainText(/ответственн|не указан|null/i);
-    await expect(app.task('Проверить права')).toHaveText(/^\s*Проверить права\s*$/);
+    // Ни ответственного, ни срока не назвали: на карточке только название.
+    expect(await app.facts('Проверить права')).toBe('Проверить права');
     await expect(page.getByText(NO_TASKS_MESSAGE)).toBeHidden();
   });
 
@@ -160,30 +178,38 @@ test.describe('загрузка и результат', () => {
     await expect(page.getByText(NO_TASKS_MESSAGE)).toBeVisible();
   });
 
-  test('«Скопировать» кладет в буфер резюме и задачи', async ({ app, page, context }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  test('«Скопировать итоги» кладет в буфер сообщение по людям', async ({ app, page, context, browserName }) => {
+    // Прочитать буфер из теста разрешает только Chromium. В других браузерах проверяем, что запись удалась.
+    const canRead = browserName === 'chromium';
+    if (canRead) await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.clock.setFixedTime('2026-12-24T12:00:00');
     await app.open((route) =>
       route.fulfill({
-        json: {
-          title: 'Обсуждение планов',
-          summary: 'Обсудили запуск.',
-          speakers: [],
-          tasks: [
-            { title: 'Отправить смету', assignee: 'Марина', deadline: 'до среды', assignedBy: null, approach: null, dueDate: null, quote: null },
-            { title: 'Обновить цены', assignee: null, deadline: null, assignedBy: null, approach: null, dueDate: null, quote: null },
+        json: answer(
+          [
+            { title: 'Отправить смету', assignee: 'Марина', deadline: 'до среды', dueDate: '2026-12-30' },
+            { title: 'Обновить цены' },
+            { title: 'Позвонить в банк', assignee: 'Марина', deadline: 'после праздников' },
           ],
-        },
+          { summary: 'Обсудили запуск.' },
+        ),
       }),
     );
     await app.summarize('Обсудили запуск');
-    await page.getByRole('button', { name: 'Скопировать' }).click();
+    await app.copy.click();
+    await expect(app.copied).toBeVisible();
+    if (!canRead) return;
 
-    await expect(page.getByRole('button', { name: 'Скопировано' })).toBeVisible();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
-    for (const part of ['Обсудили запуск.', 'Отправить смету', 'Марина', 'до среды', 'Обновить цены']) {
-      expect(copied).toContain(part);
-    }
-    expect(copied).not.toMatch(/null|undefined|не указан/i);
+    expect(copied.replaceAll('\r\n', '\n')).toBe(
+      [
+        'Обсуждение планов, 24 декабря',
+        'Обсудили запуск.',
+        'Марина:\n- Отправить смету, до 30 декабря\n- Позвонить в банк, после праздников',
+        'Пока без ответственного:\n- Обновить цены',
+        'Если что-то не так, поправьте',
+      ].join('\n\n'),
+    );
   });
 
   test('буфер обмена недоступен: понятное сообщение, результат на месте', async ({ app, page }) => {
@@ -193,13 +219,94 @@ test.describe('загрузка и результат', () => {
     });
     await app.open();
     await app.summarize(EXAMPLE_TEXT);
-    await page.getByRole('button', { name: 'Скопировать' }).click();
+    await app.copy.click();
 
     await expect(page.getByText(/Не удалось скопировать.*вручную/)).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Скопировано' })).toBeHidden();
+    await expect(app.copied).toBeHidden();
     await expect(page.getByText(/denied|NotAllowed/i)).toBeHidden();
     await expect(page.getByText(EXAMPLE_ANSWER.summary)).toBeVisible();
   });
+});
+
+test('второй разбор подряд: результат снова виден на самом деле', async ({ app, page }) => {
+  await app.open((route, attempt) =>
+    route.fulfill({
+      json:
+        attempt === 1
+          ? EXAMPLE_ANSWER
+          : answer([{ title: 'Позвонить поставщику', assignee: 'Вера' }], { summary: 'Поставка начнется в январе.' }),
+    }),
+  );
+  await app.summarize(EXAMPLE_TEXT);
+  await expectSeen(page.getByText(EXAMPLE_ANSWER.summary));
+
+  await page.getByRole('button', { name: 'Разобрать другую встречу' }).click();
+  await expect(app.summaryHeading).toBeHidden();
+  await expect(app.input).toHaveValue('');
+  await app.summarize(OWN_TEXT);
+
+  await expectSeen(page.getByText('Поставка начнется в январе.'));
+  await expectSeen(app.tasksHeading);
+  await expectSeen(app.task('Позвонить поставщику'));
+  await expectSeen(app.copy);
+  await expect(page.getByText(EXAMPLE_ANSWER.summary)).toBeHidden();
+});
+
+test('текст в поле остается после перехода в «Историю» и обратно', async ({ app, page }) => {
+  await app.open();
+  await app.input.fill(OWN_TEXT);
+  const menu = page.getByRole('navigation', { name: 'Разделы' });
+  await menu.getByRole('link', { name: 'История' }).click();
+  await expect(page.getByRole('heading', { name: 'История', level: 1 })).toBeVisible();
+  await menu.getByRole('link', { name: 'Новая встреча' }).click();
+
+  await expect(app.input).toHaveValue(OWN_TEXT);
+  await app.submit.click();
+  await expect(app.summaryHeading).toBeVisible();
+  expect(app.sent).toEqual([OWN_TEXT]);
+});
+
+for (const [name, wrong] of [
+  ['1999 года', '1999-12-31'],
+  ['пустая', ''],
+]) {
+  test(`дата встречи ${name}: понятно, что исправить, текст на месте, запрос не ушел`, async ({ app, page }) => {
+    const date = page.getByLabel('Дата встречи');
+    await app.open();
+    await app.input.fill(EXAMPLE_TEXT);
+    await date.fill(wrong);
+    await app.submit.click();
+
+    await expect(app.alert).toHaveText('Проверьте дату встречи');
+    await expect(date).toBeFocused();
+    await expect(app.input).toHaveValue(EXAMPLE_TEXT);
+    expect(app.sent).toEqual([]);
+
+    // Дату можно поправить, не начиная заново.
+    await date.fill('2026-12-24');
+    await expect(app.alert).toBeHidden();
+    await app.submit.click();
+    await expect(app.summaryHeading).toBeVisible();
+    expect(app.sentDates).toEqual(['2026-12-24']);
+  });
+}
+
+test('ушли со страницы во время обработки: результат все равно попадет в «Историю»', async ({ app, page }) => {
+  let respond = () => {};
+  const ready = new Promise<void>((resolve) => (respond = resolve));
+  await app.open(async (route) => {
+    await ready;
+    await route.fulfill({ json: EXAMPLE_ANSWER });
+  });
+  await app.summarize(EXAMPLE_TEXT);
+  await expect(app.loading).toBeVisible();
+  await page.getByRole('navigation', { name: 'Разделы' }).getByRole('link', { name: 'История' }).click();
+  await expect(page.getByText('Здесь появятся встречи')).toBeVisible();
+
+  respond();
+  await expect(page.getByText(`Готово: «${EXAMPLE_ANSWER.title}» в истории`)).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('link', { name: EXAMPLE_ANSWER.title })).toBeVisible();
 });
 
 test.describe('устаревший результат', () => {
@@ -421,10 +528,13 @@ test('заголовки безопасности на странице и в AP
 });
 
 test('CSP не мешает странице, но не пускает чужие адреса', async ({ app, page }) => {
-  const violations: string[] = [];
-  page.on('console', (message) => {
-    if (message.text().includes('Content Security Policy')) violations.push(message.text());
+  // Событие браузера, а не текст в консоли: его одинаково отправляют Chromium, Firefox и WebKit.
+  await page.addInitScript(() => {
+    const blocked: string[] = [];
+    Object.assign(window, { blocked });
+    document.addEventListener('securitypolicyviolation', (event) => blocked.push(event.blockedURI));
   });
+  const violations = () => page.evaluate(() => (window as unknown as { blocked: string[] }).blocked);
   await app.open();
   await app.summarize(EXAMPLE_TEXT);
   await expect(app.summaryHeading).toBeVisible();
@@ -433,11 +543,12 @@ test('CSP не мешает странице, но не пускает чужи�
     [...(await document.fonts.ready)].filter((font) => font.status === 'loaded').length,
   );
   expect(fonts).toBeGreaterThan(0);
-  expect(violations).toEqual([]);
+  // zod один раз пробует, разрешен ли eval, и на отказ переходит на обычный код. Другого быть не должно.
+  expect((await violations()).filter((uri) => uri !== 'eval')).toEqual([]);
 
   // Проверка самой проверки: нарушение CSP действительно попадает в список.
   await page.evaluate(() => fetch('https://example.com/').catch(() => {}));
-  await expect.poll(() => violations.length).toBeGreaterThan(0);
+  await expect.poll(violations).toContainEqual(expect.stringContaining('https://example.com'));
 });
 
 // Единственный тест без подмены: собранное приложение само проверяет ввод. До модели дело не доходит.

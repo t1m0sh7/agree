@@ -8,6 +8,7 @@ import { reloadMeetings } from "@/lib/client/store/meetings";
 import { loadSupabase } from "@/lib/client/store/session";
 import { reloadTeam, useTeam } from "@/lib/client/store/team";
 import type { Team, TeamMember } from "@/lib/supabase/team";
+import { LoadingPanel } from "./LoadingPanel";
 
 type TeamApi = typeof import("@/lib/supabase/team");
 type Client = Awaited<ReturnType<typeof loadSupabase>>;
@@ -31,7 +32,7 @@ export function TeamPanel({ userId }: { userId: string }) {
     setIsBusy(false);
   };
 
-  if (status === "loading") return null;
+  if (status === "loading") return <LoadingPanel />;
   return (
     <div className="panel glass arrive" aria-busy={isBusy}>
       {status === "failed" ? (
@@ -104,7 +105,11 @@ function Members({ team, userId, isBusy, run }: MembersProps) {
   const askLeave = () =>
     setQuestion({
       title: "Выйти из команды?",
-      text: "Общие встречи станут недоступны, в том числе открытые вами. Личные останутся.",
+      // Последний участник забирает свои встречи, а чужие база удаляет вместе с командой.
+      text:
+        team.members.length === 1
+          ? "Вы последний участник, поэтому команда удалится. Открытые вами встречи снова станут личными, а встречи тех, кто ушел раньше, удалятся навсегда."
+          : "Общие встречи станут недоступны, в том числе открытые вами. Личные останутся. Когда команду покинет последний участник, встречи всех, кто ушел раньше, удалятся навсегда.",
       action: "Выйти",
       confirm: () => run((api, client) => api.leaveTeam(client, team.id)),
     });

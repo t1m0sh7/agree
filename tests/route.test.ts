@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST } from '@/app/api/summarize/route';
-import { LlmError } from '@/lib/llm/errors';
+import { LlmError, MissingApiKeyError } from '@/lib/llm/errors';
 import { summarizeMeeting } from '@/lib/llm/summarize';
 import { takeAttempt } from '@/lib/server/limits';
 
@@ -84,13 +84,19 @@ describe('неверный ввод не доходит до модели', () =
     expect(summarize).not.toHaveBeenCalled();
   });
 
-  it.each(['{}', 'null', '[]', '"текст"', '{"transcript":42}', '{"transcript":null}', '{"text":"a"}', '{"transcript":"Привет","meetingDate":"2026-02-30"}'])(
+  it.each(['{}', 'null', '[]', '"текст"', '{"transcript":42}', '{"transcript":null}', '{"text":"a"}'])(
     'неверная форма: %s',
     async (body) => {
       await expectError(await send(body), 400, 'invalid_request');
       expect(summarize).not.toHaveBeenCalled();
     },
   );
+});
+
+it.each(['2026-02-30', '', '24.12.2026', '0026-12-24', '1999-12-31', 5])('неверная дата встречи %j: просим проверить дату', async (meetingDate) => {
+  const message = await expectError(await send(JSON.stringify({ transcript: 'Привет', meetingDate })), 400, 'invalid_meeting_date');
+  expect(message).toBe('Проверьте дату встречи');
+  expect(summarize).not.toHaveBeenCalled();
 });
 
 // Иначе чужой сайт мог бы отправлять запросы из браузеров своих посетителей (simple request без CORS).
@@ -108,6 +114,12 @@ describe('тип содержимого', () => {
     const response = await send('{"transcript":"Привет"}', { 'content-type': type });
     expect(response.status).toBe(200);
   });
+});
+
+it('символ NUL до модели не доходит: база не сохранила бы такую встречу', async () => {
+  await sendTranscript('При\u0000вет');
+  expect(summarize).toHaveBeenCalledWith('Привет', null);
+  await expectError(await sendTranscript('\u0000'), 400, 'empty_transcript');
 });
 
 describe('длина текста', () => {
@@ -160,12 +172,33 @@ describe('дневной лимит', () => {
     expect(take).not.toHaveBeenCalled();
   });
 
-  it('при сбое возвращает попытку, при успехе нет', async () => {
+  it('при успехе попытка потрачена', async () => {
     await sendTranscript('Привет');
     expect(giveBack).not.toHaveBeenCalled();
-    summarize.mockRejectedValue(new LlmError('llm_failed'));
+  });
+
+  it.each([
+    ['сеть оборвалась', new LlmError('llm_failed', 'connection')],
+    ['модель перегружена', new LlmError('llm_failed', 'api_529')],
+    ['лимит запросов модели', new LlmError('rate_limited', 'api_429')],
+    ['нет ключа', new MissingApiKeyError()],
+  ])('модель не работала, попытка возвращается: %s', async (_name, error) => {
+    summarize.mockRejectedValue(error);
     await sendTranscript('Привет');
     expect(giveBack).toHaveBeenCalledTimes(1);
+  });
+
+  // Иначе один гость срывал бы ответы нарочно и за наш счет исчерпал бы общий лимит.
+  it.each([
+    ['ответ оборван', new LlmError('llm_failed', 'stop_max_tokens')],
+    ['отказ модели', new LlmError('llm_failed', 'stop_refusal')],
+    ['ответ не по схеме', new LlmError('llm_failed', 'invalid_output')],
+    ['таймаут', new LlmError('llm_timeout')],
+    ['неизвестная ошибка', new TypeError('terminated')],
+  ])('модель уже работала, попытка потрачена: %s', async (_name, error) => {
+    summarize.mockRejectedValue(error);
+    await sendTranscript('Привет');
+    expect(giveBack).not.toHaveBeenCalled();
   });
 });
 

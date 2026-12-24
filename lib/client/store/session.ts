@@ -28,6 +28,7 @@ async function start() {
     auth.onAuthStateChange((_event, next) => show(next?.user));
   } catch {
     session.set({ status: "guest" }); // вход недоступен: сайт работает как у гостя
+    started = null; // следующая страница попробует еще раз
   }
 }
 

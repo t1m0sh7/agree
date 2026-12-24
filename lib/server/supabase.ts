@@ -13,9 +13,23 @@ export function getAdminClient(): SupabaseClient | null {
   });
 }
 
-/** Кто прислал запрос. Токен проверяет Supabase, самому токену не верим. null: гость или токен недействителен. */
+/**
+ * Кто прислал запрос. Токен проверяет Supabase, самому токену не верим.
+ * null: гость или токен недействителен. Если Supabase не смог проверить токен, бросает ошибку.
+ */
 export async function readUser(admin: SupabaseClient, request: Request): Promise<User | null> {
   const token = request.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1];
   if (!token) return null;
-  return (await admin.auth.getUser(token)).data.user;
+  const { data, error } = await admin.auth.getUser(token);
+  if (error && !isRejected(error.status)) throw error;
+  return data.user;
+}
+
+/** 4xx: токен проверен и не подошел. 429, 5xx и обрыв сети ничего о токене не говорят. */
+const isRejected = (status = 0) => status >= 400 && status < 500 && status !== 429;
+
+/** Метка ошибки для лога. Текст ошибки не пишем: в нем могут быть личные данные. */
+export function errorLabel(error: unknown): string {
+  const { name, status, code } = error as { name?: string; status?: number; code?: string };
+  return [name, status, code].filter(Boolean).join(" ") || "нет ответа";
 }

@@ -1,13 +1,13 @@
 "use client";
 
-import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { Task } from "@/lib/schema";
 import "./tasks.css";
 
 type Props = {
   task?: Task; // нет: добавляем новую
   people: string[]; // подсказки к ответственному
-  onSave: (task: Task) => void;
+  onSave: (task: Task) => Promise<boolean>; // false: не записалось, форма остается с текстом
   onCancel: () => void;
   onRemove?: () => void;
 };
@@ -18,10 +18,14 @@ const EMPTY: Task = {
 
 export function TaskForm({ task = EMPTY, people, onSave, onCancel, onRemove }: Props) {
   const [isEmpty, setIsEmpty] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [said, setSaid] = useState(task.deadline); // срок словами со встречи
+  const dateInput = useRef<HTMLInputElement>(null);
   const id = useId();
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isSaving) return;
     const form = new FormData(event.currentTarget);
     const read = (name: string) => String(form.get(name)).trim() || null;
     const title = read("title");
@@ -31,19 +35,21 @@ export function TaskForm({ task = EMPTY, people, onSave, onCancel, onRemove }: P
       return;
     }
     const dueDate = read("dueDate");
-    onSave({
+    setIsSaving(true);
+    await onSave({
       ...task,
       title,
       assignee: read("assignee"),
       approach: read("approach"),
       dueDate,
       // Дату стерли: срока больше нет, и слова о нем тоже убираем.
-      deadline: task.dueDate && !dueDate ? null : task.deadline,
+      deadline: task.dueDate && !dueDate ? null : said,
     });
+    setIsSaving(false);
   }
 
   function closeOnEscape(event: KeyboardEvent) {
-    if (event.key === "Escape") onCancel();
+    if (event.key === "Escape" && !isSaving) onCancel();
   }
 
   return (
@@ -52,6 +58,7 @@ export function TaskForm({ task = EMPTY, people, onSave, onCancel, onRemove }: P
         <span>Что сделать</span>
         <input
           name="title"
+          maxLength={1000}
           defaultValue={task.title}
           autoFocus
           autoComplete="off"
@@ -80,25 +87,43 @@ export function TaskForm({ task = EMPTY, people, onSave, onCancel, onRemove }: P
           <option key={name} value={name} />
         ))}
       </datalist>
-      <label>
-        <span>До какого числа</span>
-        <input name="dueDate" type="date" defaultValue={task.dueDate ?? ""} min="2000-01-01" max="2099-12-31" />
-        {task.deadline ? <small>На встрече сказали: «{task.deadline}»</small> : null}
-      </label>
+      <div>
+        <label>
+          <span>До какого числа</span>
+          <input ref={dateInput} name="dueDate" type="date" defaultValue={task.dueDate ?? ""} min="2000-01-01" max="2099-12-31" />
+        </label>
+        {said ? (
+          <small>
+            На встрече сказали: «{said}»
+            {/* Дату стирают в самом поле, а слова без даты только так. */}
+            {task.dueDate ? null : (
+              <button
+                type="button"
+                onClick={() => {
+                  setSaid(null);
+                  dateInput.current?.focus();
+                }}
+              >
+                Убрать срок
+              </button>
+            )}
+          </small>
+        ) : null}
+      </div>
       <label className="wide">
         <span>Как сделать</span>
         <input name="approach" defaultValue={task.approach ?? ""} maxLength={500} autoComplete="off" />
       </label>
       <div className="form-acts wide">
         {onRemove ? (
-          <button type="button" className="btn quiet to-trash" onClick={onRemove}>
+          <button type="button" className="btn quiet to-trash" disabled={isSaving} onClick={onRemove}>
             <span className="tx">В корзину</span>
           </button>
         ) : null}
-        <button type="button" className="btn quiet" onClick={onCancel}>
+        <button type="button" className="btn quiet" disabled={isSaving} onClick={onCancel}>
           <span className="tx">Отмена</span>
         </button>
-        <button type="submit" className="btn main">
+        <button type="submit" className="btn main" disabled={isSaving}>
           <span className="tx">Сохранить</span>
         </button>
       </div>

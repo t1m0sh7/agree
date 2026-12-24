@@ -70,7 +70,7 @@ function Login() {
 
     setMessage(null);
     setIsBusy(true);
-    const problem = await authorize(mode, email.trim(), password);
+    const problem = await authorize(mode, email.trim(), password, next);
     if (!problem) return; // дальше переход на главную, кнопка до него остается занятой
     setIsBusy(false);
     setMessage(problem);
@@ -156,14 +156,18 @@ function Login() {
 }
 
 /** Возвращает сообщение о проблеме или null, если все получилось. */
-async function authorize(mode: Mode, email: string, password: string): Promise<string | null> {
+async function authorize(mode: Mode, email: string, password: string, next: string): Promise<string | null> {
   try {
     const { auth } = await loadSupabase();
     if (mode === "signin") {
       const { error } = await auth.signInWithPassword({ email, password });
       return error ? explainError(error) : null;
     }
-    const { data, error } = await auth.signUp({ email, password });
+    const { data, error } = await auth.signUp({
+      email,
+      password,
+      options: { emailRedirectTo: location.origin + next }, // ссылка из письма вернет на приглашение
+    });
     if (error) return explainError(error);
     if (data.session) return null;
     // Включено подтверждение почты. Занятый адрес Supabase выдает только пустым списком identities.
