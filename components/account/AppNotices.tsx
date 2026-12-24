@@ -2,8 +2,9 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { fadeOut } from "@/lib/client/motion/fade-out";
 import { plural } from "@/lib/client/plural";
-import { notice } from "@/lib/client/store/notice";
+import { notice, type Notice } from "@/lib/client/store/notice";
 import { useValue } from "@/lib/client/store/value";
 import { useGuestMeetings } from "./use-guest-meetings";
 import "./account.css";
@@ -18,20 +19,28 @@ export function AppNotices() {
   return (
     <>
       {/* Область всегда на странице, иначе читалка не объявит первое сообщение. */}
-      <div role="status">{current ? <Toast key={current.id} text={current.text} undo={current.undo} /> : null}</div>
+      <div role="status">{current ? <Toast key={current.id} notice={current} /> : null}</div>
       {current || isDeclined ? null : <MoveQuestion onDecline={() => setIsDeclined(true)} />}
     </>
   );
 }
 
-function Toast({ text, undo }: { text: string; undo?: () => void }) {
+function Toast({ notice: shown }: { notice: Notice }) {
+  const { text, undo } = shown;
   const box = useRef<HTMLDivElement>(null);
 
+  async function leave() {
+    await fadeOut(box.current!);
+    if (notice.get() === shown) notice.set(null); // могло прийти следующее
+  }
+
   function takeBack() {
-    notice.set(null);
+    if (box.current!.inert) return; // уже уходит
+    void leave();
     undo?.();
   }
 
+  const hideNow = useEffectEvent(leave);
   // Пока на сообщении курсор или фокус, оно не исчезает.
   // На телефоне :hover залипает после касания, поэтому там смотрим только на фокус.
   useEffect(() => {
@@ -39,7 +48,7 @@ function Toast({ text, undo }: { text: string; undo?: () => void }) {
     const isHeld = () => box.current?.matches(held);
     let timer = setTimeout(function hide() {
       if (isHeld()) timer = setTimeout(hide, 1_500);
-      else notice.set(null);
+      else void hideNow();
     }, undo ? SHOW_WITH_UNDO_MS : SHOW_MS);
     return () => clearTimeout(timer);
   }, [undo]);
@@ -69,14 +78,15 @@ function Toast({ text, undo }: { text: string; undo?: () => void }) {
 }
 
 function MoveQuestion({ onDecline }: { onDecline: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
   const { count, isMoving, move } = useGuestMeetings();
   const isOnAccountPage = usePathname() === "/account"; // там об этом отдельный блок
   if (count === 0 || isOnAccountPage) return null;
 
   return (
-    <div className="toast glass arrive move-question" role="group" aria-label="Встречи из этого браузера">
+    <div ref={box} className="toast glass arrive move-question" role="group" aria-label="Встречи из этого браузера">
       <span className="notice-text">Перенести {plural(count, "встречу", "встречи", "встреч")} в аккаунт?</span>
-      <button type="button" className="btn quiet" onClick={onDecline}>
+      <button type="button" className="btn quiet" onClick={() => fadeOut(box.current!).then(onDecline)}>
         <span className="tx">Не сейчас</span>
       </button>
       <button type="button" className="btn main" disabled={isMoving} onClick={move}>

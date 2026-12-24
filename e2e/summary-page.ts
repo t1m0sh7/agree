@@ -77,7 +77,7 @@ export class SummaryPage {
     this.keepOwnText = page.getByRole('button', { name: 'Оставить мой текст' });
     this.replaceOwnText = page.getByRole('button', { name: 'Заменить', exact: true });
     this.counter = page.getByText(/^\s*[\d\s]+ \/ 100\s000/);
-    this.copy = page.getByRole('button', { name: 'Скопировать итоги' });
+    this.copy = page.getByRole('button', { name: 'Скопировать резюме' });
     this.copied = page.getByRole('button', { name: 'Скопировано' });
     this.file = page.locator('input[type="file"]');
     this.date = page.getByRole('button', { name: /^Дата встречи/ });
@@ -92,11 +92,11 @@ export class SummaryPage {
     return this.page.getByRole('listitem').filter({ hasText: title });
   }
 
-  /** Все, что карточка сообщает о задаче, без подписей кнопок и украшений. */
+  /** Все, что карточка сообщает о задаче, без подписей кнопок, украшений и закрытой формы. */
   facts(title: string): Promise<string> {
     return this.task(title).evaluate((card) => {
       const copy = card.cloneNode(true) as HTMLElement;
-      copy.querySelectorAll('button, [aria-hidden="true"]').forEach((element) => element.remove());
+      copy.querySelectorAll('button, [aria-hidden="true"], [inert]').forEach((element) => element.remove());
       return copy.textContent.trim();
     });
   }

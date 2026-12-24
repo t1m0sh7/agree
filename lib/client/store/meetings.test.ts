@@ -1,16 +1,22 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { createMeeting } from "./meeting";
-import type { Meeting, MeetingStore } from "./types";
+import type { Meeting, MeetingStore, TaskChanges } from "./types";
 
 // Настоящий код списка, но вместо базы управляемая подделка.
-const remote = { meetings: [] as Meeting[], fail: false, reason: "network", calls: 0 };
+const remote = { meetings: [] as Meeting[], fail: false, reason: "network", calls: 0, changes: [] as TaskChanges[] };
 const write = async () => {
   remote.calls++;
   if (remote.fail) throw new Error(remote.reason);
 };
 const fakeStore: MeetingStore = {
   list: async () => remote.meetings,
-  save: write, renameMeeting: write, updateTask: write, addTask: write, deleteTasks: write, removeMeeting: write, shareWithTeam: write,
+  save: write, renameMeeting: write, addTask: write, deleteTasks: write, removeMeeting: write, shareWithTeam: write,
+  updateTask: async (meetingId, taskId, changes) => {
+    await write();
+    remote.changes.push(changes);
+    const task = remote.meetings.find(({ id }) => id === meetingId)!.tasks.find(({ id }) => id === taskId)!;
+    return Object.assign(task, changes);
+  },
 };
 const auth = {
   getSession: async () => ({ data: { session: { user: { id: "u1", email: "a@b.ru" } } } }),
@@ -33,7 +39,7 @@ async function open() {
 }
 
 beforeEach(() => {
-  Object.assign(remote, { meetings: [], fail: false, reason: "network", calls: 0 });
+  Object.assign(remote, { meetings: [], fail: false, reason: "network", calls: 0, changes: [] });
   vi.stubGlobal("addEventListener", () => {});
   vi.stubGlobal("document", { hidden: false, addEventListener: () => {} });
   const saved = new Map<string, string>();
@@ -54,14 +60,44 @@ it("база отказала: изменение снимается, следу
   const { updateTask, reloadMeetings, peekMeetings, notice } = await open();
   await reloadMeetings();
   remote.fail = true;
-  const failed = updateTask(meeting.id, { ...meeting.tasks[0], done: true });
+  const failed = updateTask(meeting.id, meeting.tasks[0].id, { done: true });
   expect(peekMeetings()[0].tasks[0].done).toBe(true);
   expect(await failed).toBe(false);
   expect(peekMeetings()[0].tasks[0].done).toBe(false);
   expect(notice.get()?.text).toContain("Не удалось сохранить");
   remote.fail = false;
-  await updateTask(meeting.id, { ...meeting.tasks[0], title: "Другое" });
+  await updateTask(meeting.id, meeting.tasks[0].id, { title: "Другое" });
   expect(peekMeetings()[0].tasks[0].title).toBe("Другое");
+});
+
+it("правка коллеги не затирается и видна сразу после своей", async () => {
+  const meeting = sample();
+  remote.meetings = [structuredClone(meeting)];
+  const { updateTask, reloadMeetings, peekMeetings } = await open();
+  await reloadMeetings();
+  const [{ id }] = meeting.tasks;
+  remote.meetings = [{ ...meeting, tasks: [{ ...meeting.tasks[0], assignee: "Борис" }] }];
+  await updateTask(meeting.id, id, { title: "Другое" });
+  expect(remote.changes).toEqual([{ title: "Другое" }]);
+  expect(peekMeetings()[0].tasks[0]).toMatchObject({ title: "Другое", assignee: "Борис" });
+});
+
+it("ничего не изменили: запроса нет", async () => {
+  const { updateTask } = await open();
+  expect(await updateTask("m", "t", {})).toBe(true);
+  expect(remote.calls).toBe(0);
+});
+
+it("задачи больше нет: говорим об этом и перечитываем список", async () => {
+  const meeting = sample();
+  remote.meetings = [meeting];
+  const { updateTask, reloadMeetings, peekMeetings, notice } = await open();
+  await reloadMeetings();
+  Object.assign(remote, { fail: true, reason: "task_gone", meetings: [{ ...meeting, tasks: [] }] });
+  expect(await updateTask(meeting.id, meeting.tasks[0].id, { done: true })).toBe(false);
+  await reloadMeetings();
+  expect(notice.get()?.text).toContain("Этой задачи больше нет");
+  expect(peekMeetings()[0].tasks).toEqual([]);
 });
 
 it("причину, которую назвала база, показываем словами", async () => {

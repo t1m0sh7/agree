@@ -18,7 +18,6 @@
   --drop: 0 24px 44px -26px rgba(0, 8, 5, 0.75);
   --solid: #ead3a7;
   --on-solid: #15291f;
-  --on-solid-2: #3f4c38;
   --bar: rgba(245, 236, 210, 0.13);
   --line: rgba(245, 240, 227, 0.14);
   --glow: rgba(245, 236, 210, 0.2);
@@ -41,7 +40,6 @@
   --drop: 0 22px 40px -26px rgba(35, 36, 30, 0.42);
   --solid: #1d1e1d;
   --on-solid: #f5f5f0;
-  --on-solid-2: #bdbeb6;
   --bar: rgba(25, 26, 25, 0.1);
   --line: rgba(25, 26, 25, 0.13);
   --glow: rgba(255, 255, 255, 0.55);
@@ -64,7 +62,6 @@
   --drop: 0 24px 44px -26px rgba(8, 36, 48, 0.6);
   --solid: #0f313d;
   --on-solid: #f4f1e8;
-  --on-solid-2: #b5c8cd;
   --bar: rgba(8, 42, 54, 0.13);
   --line: rgba(8, 32, 42, 0.17);
   --glow: rgba(255, 253, 246, 0.4);
@@ -79,7 +76,6 @@
   --inset: 8px; /* от края стекла до кнопки, рамка 1px внутри него */
   /* Движение */
   --d-press: 90ms;
-  --d-exit: 190ms;
   --d-fade: 260ms;
   --d-lead: 240ms;
   --d-tail: 340ms;
@@ -89,7 +85,6 @@
   --d-wave: 1500ms;
   --e-arrive: cubic-bezier(0.2, 0.9, 0.25, 1);
   --e-move: cubic-bezier(0.5, 0, 0.1, 1);
-  --e-leave: cubic-bezier(0.4, 0, 1, 1);
   /* Пружина без отскока, записанная по точкам */
   --e-spring: linear(
     0,
@@ -404,20 +399,6 @@ html::-webkit-scrollbar {
   letter-spacing: -0.022em;
   text-wrap: pretty;
 }
-.solid {
-  border-radius: var(--r-card);
-  background: var(--solid);
-  color: var(--on-solid);
-  padding: 18px 24px 17px;
-  box-shadow: var(--drop);
-}
-.big {
-  font: 300 52px/1 var(--display);
-  letter-spacing: -0.05em;
-  font-variant-numeric: tabular-nums;
-  display: block;
-  height: 52px;
-}
 .under {
   display: flex;
   align-items: center;
@@ -449,7 +430,7 @@ html::-webkit-scrollbar {
 }
 .task .real {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 78px 134px 172px;
+  grid-template-columns: 44px minmax(0, 1fr) 78px 134px 212px;
   align-items: center;
   column-gap: 10px;
 }
@@ -510,6 +491,13 @@ html::-webkit-scrollbar {
   box-shadow: inset 0 0 0 1px var(--line);
   background: var(--bar);
 }
+.late {
+  white-space: normal;
+  font-weight: 500;
+  box-shadow: none;
+  color: var(--on-solid);
+  background: var(--solid);
+}
 .from {
   display: block;
   width: fit-content;
@@ -530,9 +518,6 @@ button.from::after {
 button.from:hover,
 .from[aria-expanded="true"] {
   color: var(--ink);
-}
-.tied {
-  white-space: nowrap;
 }
 .from .i {
   width: 14px;
@@ -655,8 +640,10 @@ button.from:hover,
     padding-top: 64px;
   }
 }
+/* Кнопки стоят в один ряд: рядом с названием, а если оно длинное, под ним */
 .head {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
   gap: 12px 20px;
@@ -672,6 +659,7 @@ button.from:hover,
   display: inline-block;
 }
 .head h1 {
+  overflow-wrap: anywhere;
   font: 300 clamp(38px, 5vw, 50px)/1.1 var(--display);
   line-height: round(up, 1.1em, 1px);
   letter-spacing: -0.05em;
@@ -723,6 +711,7 @@ button.from:hover,
 
 /* Корзина и выделение. Метка выделения встает на место галочки «сделано». */
 .head .acts {
+  margin-left: -14px;
   padding-bottom: 2px;
 }
 .task .tick,
@@ -827,6 +816,11 @@ button.from:hover,
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
+.empty .btn {
+  margin: 18px 0 0 -4px;
+  font-family: var(--text);
+  letter-spacing: normal;
+}
 .picked-n {
   padding: 0 12px 0 6px;
   font-size: 15px;
@@ -867,6 +861,33 @@ button.from:hover,
   color: var(--ink);
   background: var(--glass-menu);
 }
+/* Вопрос проступает и гаснет вместе с фоном */
+.sure,
+.sure::backdrop {
+  opacity: 0;
+  transition:
+    opacity var(--d-fade),
+    transform var(--d-tail) var(--e-arrive),
+    display var(--d-tail) allow-discrete,
+    overlay var(--d-tail) allow-discrete;
+}
+.sure {
+  transform: translate3d(0, 16px, 0) scale(0.97);
+}
+.sure[open],
+.sure[open]::backdrop {
+  opacity: 1;
+  transform: none;
+}
+@starting-style {
+  .sure[open],
+  .sure[open]::backdrop {
+    opacity: 0;
+  }
+  .sure[open] {
+    transform: translate3d(0, 16px, 0) scale(0.97);
+  }
+}
 .sure h2 {
   font: 400 24px/1.25 var(--display);
   letter-spacing: -0.03em;
@@ -884,8 +905,6 @@ button.from:hover,
 }
 .sure::backdrop {
   background: var(--veil);
-  opacity: 1;
-  transition: opacity var(--d-fade);
 }
 
 /* Приход: снизу, по одной. Номер в очереди задает --i */
@@ -920,7 +939,13 @@ button.from:hover,
   min-width: 0;
   min-height: 0;
   overflow: clip;
-  overflow-clip-margin: 16px; /* рамка фокуса не режется */
+}
+/* Раскрылся до конца: больше ничего не режем, рамка фокуса видна целиком */
+@supports (transition-behavior: allow-discrete) {
+  .fold[data-open] > div {
+    overflow: visible;
+    transition: overflow 0s var(--d-move) allow-discrete;
+  }
 }
 
 @media (max-width: 1000px) {
@@ -944,12 +969,6 @@ button.from:hover,
   .view {
     padding-top: 28px;
   }
-  .head {
-    flex-wrap: wrap;
-  }
-  .head .acts {
-    margin-left: -14px;
-  }
   .pick {
     top: 2px;
     margin: 0;
@@ -965,6 +984,13 @@ button.from:hover,
     grid-template-columns: 64px minmax(0, 1fr);
   }
   .toast {
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    white-space: normal;
+    height: auto;
+    min-height: 54px;
+    line-height: 20px;
+    padding-block: 8px;
     bottom: calc(100px + env(safe-area-inset-bottom, 0px));
   }
   .summary {

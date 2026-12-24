@@ -59,3 +59,33 @@ it('переименование отправляет только назван�
   fetchMock.mockResolvedValue(Response.json([]));
   await expect(store.renameMeeting('чужая', 'x')).rejects.toThrow('not_allowed');
 });
+
+it('правка задачи отправляет только измененные поля и возвращает задачу из базы', async () => {
+  // Пока B менял ответственного, коллега A записал, как сделать.
+  fetchMock.mockClear().mockResolvedValue(Response.json([{ ...task, assignee: 'Борис', approach: 'Правка A' }]));
+  const updated = await store.updateTask('m1', 't1', { assignee: 'Борис' });
+  expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ assignee: 'Борис' });
+  expect(updated).toMatchObject({ id: 't1', assignee: 'Борис', approach: 'Правка A' });
+});
+
+it.each([
+  [{ done: true }, { done: true }],
+  [{ title: 'Новое' }, { title: 'Новое' }],
+  [{ deletedAt: null }, { deleted_at: null }],
+  [{ deadline: null, dueDate: null }, { deadline: null, due_date: null }],
+])('правка %j не трогает другие поля', async (changes, body) => {
+  fetchMock.mockClear().mockResolvedValue(Response.json([task]));
+  await store.updateTask('m1', 't1', changes);
+  expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual(body);
+});
+
+it('задачи больше нет: ошибка, а не тихий успех', async () => {
+  fetchMock.mockResolvedValue(Response.json([]));
+  await expect(store.updateTask('m1', 't1', { done: true })).rejects.toThrow('task_gone');
+});
+
+it('навсегда удаляет только то, что лежит в корзине', async () => {
+  fetchMock.mockClear().mockResolvedValue(new Response(null, { status: 204 }));
+  await store.deleteTasks(['t1']);
+  expect(String(fetchMock.mock.calls[0][0])).toContain('deleted_at=not.is.null');
+});

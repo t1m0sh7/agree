@@ -25,6 +25,9 @@ const nextConfig: NextConfig = {
   output: "standalone",
   // Картинки на сервере не обрабатываем. Поэтому двоичный пакет sharp не нужен, scripts/deploy.sh его не отправляет.
   images: { unoptimized: true },
+  // Адрес сайта записываем при сборке. Иначе страницы, которые сервер собирает на каждый запрос
+  // (приглашение, встреча), не знают его и отдают мессенджеру картинку с адресом localhost.
+  env: { SITE_URL: process.env.SITE_URL ?? "" },
   poweredByHeader: false,
   async headers() {
     return [

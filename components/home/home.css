@@ -179,7 +179,6 @@ p.strip {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
   padding-top: 16px;
   color: var(--ink);
   --i: 1;
@@ -188,6 +187,7 @@ p.strip {
   font-weight: 500;
 }
 .example-link {
+  margin-top: 8px;
   height: 44px;
   padding: 0 16px;
   border-radius: var(--r-btn);
@@ -216,6 +216,11 @@ p.strip {
 }
 .output > div:empty {
   display: none;
+}
+.example-note {
+  text-align: center;
+  font-size: 15px;
+  color: var(--ink-2);
 }
 .waiting {
   display: grid;

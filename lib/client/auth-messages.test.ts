@@ -7,6 +7,7 @@ beforeEach(() => log.mockClear());
 it("код ошибки становится понятным текстом", () => {
   expect(explainError({ code: "invalid_credentials", message: "Invalid login credentials" })).toContain("не подходят");
   expect(explainError(new Error("last_owner"))).toContain("передайте права");
+  expect(explainError({ code: "PGRST303", message: "JWT expired" }, "Не удалось сохранить")).toContain("Войдите снова");
 });
 
 it.each([undefined, null, "строка", new Error("boom"), { code: "42P01" }])(

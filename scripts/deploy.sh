@@ -84,7 +84,8 @@ fi
 
 cd "$BUILD"
 npm ci --no-audit --no-fund
-npm run build
+# Полный адрес нужен картинке, которую мессенджер показывает у ссылки.
+SITE_URL="$SITE_URL" npm run build
 [ -f .next/standalone/server.js ] || { echo 'Нет .next/standalone: проверьте output: "standalone" в next.config.ts'; exit 1; }
 cp -r .next/static .next/standalone/.next/static
 if [ -d public ]; then cp -r public .next/standalone/public; fi

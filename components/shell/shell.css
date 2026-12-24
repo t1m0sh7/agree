@@ -14,6 +14,8 @@
   width: 142%;
   height: 120%;
   opacity: var(--beam-o);
+  transition: translate 1100ms var(--e-arrive);
+  will-change: translate;
 }
 .light rect {
   fill: url(#beam);
@@ -39,9 +41,10 @@
   font: 500 16px/1 var(--display);
   letter-spacing: -0.02em;
 }
+/* Знак широкий: по высоте он чуть больше прописной буквы, иначе спорит со словом */
 .brand svg {
-  width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 20px;
 }
 
 /* Меню внизу по центру. Координаты считает lib/client/motion/dock.ts от середины полосы. */
@@ -93,10 +96,18 @@
   backdrop-filter: blur(12px);
 }
 .menu {
+  /* На темной стене сплошная бежевая плитка слепит: здесь она прозрачная, а светится сам значок */
+  --tile: rgba(234, 211, 167, 0.18);
+  --on-tile: var(--solid);
   --pane-tint: rgba(24, 46, 38, 0.24);
   --pane-shine: rgba(255, 246, 220, 0.1);
   --pane-top: rgba(255, 244, 214, 0.42);
   --pane-light: saturate(1.15) brightness(1.4);
+}
+[data-theme="b"] .menu,
+[data-theme="c"] .menu {
+  --tile: var(--solid);
+  --on-tile: var(--on-solid);
 }
 [data-theme="b"] .menu {
   --pane-tint: rgba(240, 240, 234, 0.2);
@@ -120,7 +131,7 @@
   top: var(--inset);
   bottom: var(--inset);
   border-radius: var(--r-btn);
-  background: var(--solid);
+  background: var(--tile);
   opacity: 0;
 }
 .menu [data-item] {
@@ -137,7 +148,7 @@
   transition: color var(--d-fade);
 }
 .menu [aria-current="page"] {
-  color: var(--on-solid);
+  color: var(--on-tile);
 }
 .disc {
   position: absolute;

@@ -3,7 +3,7 @@ import { summarizeMeeting } from "@/lib/llm/summarize";
 import { MAX_TRANSCRIPT_LENGTH, summarizeRequestSchema, type ApiError, type ApiErrorCode } from "@/lib/schema";
 import { GUEST_LIMIT, takeAttempt, USER_LIMIT } from "@/lib/server/limits";
 
-// Час разговора модель разбирает до минуты. Порядок пределов: модель 110 с, функция 120 с, клиент 120 с.
+// Час разговора модель разбирает до минуты. Порядок пределов: модель 110 с, роут 120 с, клиент 120 с.
 export const maxDuration = 120;
 
 // 100 000 символов: русский текст в UTF-8 это 200 КБ, а если каждый символ записан как \uXXXX, 600 КБ.
@@ -20,10 +20,14 @@ const ERRORS: Record<ApiErrorCode, { status: number; message: string }> = {
   rate_limited: { status: 429, message: "Сейчас слишком много запросов. Подождите несколько минут и попробуйте еще раз" },
   guest_limit: {
     status: 429,
-    message: `Без входа можно разобрать ${GUEST_LIMIT} встречи в день. Войдите, чтобы разбирать до ${USER_LIMIT}`,
+    message: `Без входа можно сделать ${GUEST_LIMIT} резюме в день. Войдите, чтобы делать до ${USER_LIMIT}`,
   },
-  user_limit: { status: 429, message: `На сегодня все: можно разобрать ${USER_LIMIT} встреч в день. Возвращайтесь завтра` },
-  service_limit: { status: 429, message: "На сегодня сервис исчерпал общий лимит разборов. Попробуйте завтра" },
+  // Счетчики обнуляются в полночь по UTC, это 3:00 по Москве.
+  user_limit: {
+    status: 429,
+    message: `Вы сделали ${USER_LIMIT} резюме за сегодня, это дневной предел. Новые можно сделать после 3:00 по Москве`,
+  },
+  service_limit: { status: 429, message: "Сегодня сервис больше не принимает встречи. Попробуйте после 3:00 по Москве" },
   llm_failed: { status: 502, message: "Не получилось обработать текст. Попробуйте еще раз" },
   llm_timeout: { status: 504, message: "Обработка заняла слишком много времени. Попробуйте еще раз" },
   internal: { status: 500, message: "На сервере что-то пошло не так. Попробуйте еще раз позже" },

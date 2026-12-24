@@ -1,6 +1,7 @@
 // Разбор встречи. Живет отдельно от страницы: можно уйти в другой раздел и вернуться, он не потеряется
 // и не запустится второй раз.
-import { requestSummary } from "@/lib/client/request-summary";
+import { EXAMPLE_ANSWER, EXAMPLE_TEXT } from "@/lib/client/example";
+import { requestSummary, type SummaryOutcome } from "@/lib/client/request-summary";
 import type { ApiErrorCode } from "@/lib/schema";
 import { clearDraft, draft } from "./draft";
 import { createMeeting } from "./meeting";
@@ -22,6 +23,8 @@ type Analysis =
 
 export const analysis = createValue<Analysis>({ status: "idle" });
 
+const EXAMPLE_WAIT_MS = 2_700; // столько же модель думала над этим текстом
+
 const isAway = () => location.pathname !== "/";
 
 export async function analyze(text: string, date: string) {
@@ -31,7 +34,7 @@ export async function analyze(text: string, date: string) {
 
   const current: Analysis = { status: "loading" };
   analysis.set(current);
-  const outcome = await requestSummary(text, date);
+  const outcome = text === EXAMPLE_TEXT ? await showExample() : await requestSummary(text, date);
   if (analysis.get() !== current) return; // пока ждали ответа, человек вышел из аккаунта
 
   if (!outcome.ok) {
@@ -42,6 +45,12 @@ export async function analyze(text: string, date: string) {
   // Текст разобран: освобождаем поле. Если человек успел его поправить, не трогаем.
   if (draft.get().text === text) clearDraft();
   await save(createMeeting(outcome.summary, text, date));
+}
+
+/** Ответ на пример известен заранее: ждем как настоящий, но запрос не отправляем. */
+async function showExample(): Promise<SummaryOutcome> {
+  await new Promise((resolve) => setTimeout(resolve, EXAMPLE_WAIT_MS));
+  return { ok: true, summary: EXAMPLE_ANSWER };
 }
 
 /** Разбор виден сразу. Не записался: остается на экране, и его можно сохранить еще раз. */

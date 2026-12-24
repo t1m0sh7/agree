@@ -1,3 +1,7 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+
 /** Стена переговорной со светом из окна: он и делает стекло видимым. */
 const WINDOWS = [430, 1080];
 const PANES = WINDOWS.flatMap((x) =>
@@ -7,10 +11,19 @@ const PANES = WINDOWS.flatMap((x) =>
 );
 const BLUR = [2.5, 4, 7, 11]; // чем ниже по стене, тем мягче край света
 
+/** Свет стоит в каждом разделе по-своему и переезжает вместе с плиткой меню. */
+export function lightPlace(path: string): string {
+  if (/^\/(history|meetings)/.test(path)) return "-3% 0";
+  if (path.startsWith("/tasks")) return "-6% 0";
+  if (/^\/(account|login|invite)/.test(path)) return "-9% 0";
+  return "0% 0";
+}
+
 export function Room() {
+  const path = usePathname();
   return (
     <div className="room" aria-hidden="true">
-      <svg className="light" viewBox="0 0 1800 1100" preserveAspectRatio="xMidYMid slice">
+      <svg className="light" viewBox="0 0 1800 1100" preserveAspectRatio="xMidYMid slice" style={{ translate: lightPlace(path) }}>
         <defs>
           <linearGradient id="beam" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="1100">
             <stop offset="0" stopOpacity=".95" />

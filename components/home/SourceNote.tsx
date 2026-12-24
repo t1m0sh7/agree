@@ -5,7 +5,7 @@ import type { Source } from "./use-source";
 export function SourceNote({ source, onCancel }: { source: Source; onCancel: () => void }) {
   if (source.status === "asking") {
     return (
-      <div className="strip glass arrive" role="group" aria-labelledby="replace-question">
+      <div className="strip glass" role="group" aria-labelledby="replace-question">
         <p id="replace-question">{source.question}</p>
         <div className="acts">
           <button type="button" className="btn quiet" onClick={source.onAgree}>
@@ -21,7 +21,7 @@ export function SourceNote({ source, onCancel }: { source: Source; onCancel: () 
   if (source.status === "reading") {
     const isSent = source.sent === 1;
     return (
-      <div className="strip glass arrive upload">
+      <div className="strip glass upload">
         <p>
           <span role="status">{isSent ? `Расшифровываем «${source.name}»` : `Загружаем «${source.name}»`}</span>
           {source.isAudio ? <small>Не уходите с этой страницы, иначе расшифровка прервется</small> : null}
@@ -36,7 +36,7 @@ export function SourceNote({ source, onCancel }: { source: Source; onCancel: () 
   }
   if (source.status === "problem") {
     return (
-      <div className="strip glass arrive" role="alert">
+      <div className="strip glass" role="alert">
         <p>{source.message}</p>
         <div className="acts">
           {source.canSignIn ? (

@@ -11,6 +11,7 @@ import {
   type PointerEvent,
 } from "react";
 import { deckPlace } from "@/components/shell/deck-store";
+import { lightPlace } from "@/components/shell/Room";
 import { ThemeList } from "@/components/shell/ThemeList";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { createDock } from "@/lib/client/motion/dock";
@@ -61,6 +62,12 @@ export function Menu() {
 
   useEffect(() => deckPlace.get()?.dock.activate(active), [active]);
   useEffect(() => deckPlace.get()?.dock.openThemes(isThemeOpen), [isThemeOpen]);
+
+  /** Плитка и свет едут сразу после нажатия, не дожидаясь раздела. */
+  function leaveFor(href: string, index: number) {
+    deckPlace.get()?.dock.activate(index);
+    document.querySelector<SVGElement>(".light")!.style.translate = lightPlace(href);
+  }
 
   /** Курсор в полосе не левее кнопки «Тема». На узком экране темы стоят над полосой, зона выше. */
   function isInThemeZone({ clientX: x, clientY: y }: { clientX: number; clientY: number }) {
@@ -135,6 +142,7 @@ export function Menu() {
             key={href}
             href={href}
             data-item
+            onNavigate={() => leaveFor(href, index)}
             aria-label={label}
             aria-current={index === active ? "page" : undefined}
           >

@@ -16,7 +16,7 @@ import {
 import { createLocalStore, NotPersistedError } from "./local";
 import { notify } from "./notice";
 import { loadSupabase, session, startSession } from "./session";
-import type { Meeting, MeetingStore, StoredTask } from "./types";
+import type { Meeting, MeetingStore, StoredTask, TaskChanges } from "./types";
 import { createValue, useValue } from "./value";
 
 type State = { status: "loading" | "ready" | "failed"; meetings: Meeting[]; problem?: string };
@@ -42,20 +42,22 @@ function inQueue<T>(job: () => Promise<T>): Promise<T> {
   return result;
 }
 
-/** true: записано. Об ошибке сообщает сама. */
-function change(apply: Change, write: (store: MeetingStore) => Promise<void>): Promise<boolean> {
+/** true: записано. Об ошибке сообщает сама. write может вернуть то, что на самом деле легло в базу. */
+function change(apply: Change, write: (store: MeetingStore) => Promise<Change | void>): Promise<boolean> {
   start();
   waiting = [...waiting, apply];
   show();
   return inQueue(async () => {
     let ok = true;
+    let written = apply;
     try {
-      await write(store);
+      written = (await write(store)) ?? apply;
     } catch (error) {
       ok = error instanceof NotPersistedError; // изменение живо, но только в этой вкладке
       notify(ok ? NOT_PERSISTED_MESSAGE : explainError(error, "Не удалось сохранить"));
+      if (error instanceof Error && error.message === "task_gone") void reloadMeetings();
     }
-    if (ok) saved = apply(saved);
+    if (ok) saved = written(saved);
     waiting = waiting.filter((item) => item !== apply);
     show();
     return ok;
@@ -66,12 +68,18 @@ export const saveMeeting = (meeting: Meeting) =>
   change(saving(meeting), (to) => to.save(meeting));
 export const renameMeeting = (id: string, title: string) =>
   change(renaming(id, title), (to) => to.renameMeeting(id, title));
-export const updateTask = (meetingId: string, task: StoredTask) =>
-  change(updatingTask(meetingId, task), (to) => to.updateTask(meetingId, task));
+export async function updateTask(meetingId: string, taskId: string, changes: TaskChanges): Promise<boolean> {
+  if (Object.keys(changes).length === 0) return true;
+  return change(updatingTask(meetingId, taskId, changes), async (to) =>
+    updatingTask(meetingId, taskId, await to.updateTask(meetingId, taskId, changes)),
+  );
+}
 export const addTask = (meetingId: string, task: StoredTask) =>
   change(addingTask(meetingId, task), (to) => to.addTask(meetingId, task));
-export const deleteTasks = (ids: string[]) =>
-  change(deletingTasks(ids), (to) => to.deleteTasks(ids));
+export async function deleteTasks(ids: string[]) {
+  await change(deletingTasks(ids), (to) => to.deleteTasks(ids));
+  await reloadMeetings(); // задача, которую коллега успел вернуть, не удалилась: показываем ее снова
+}
 export const removeMeeting = (id: string) =>
   change(removingMeeting(id), (to) => to.removeMeeting(id));
 export const shareWithTeam = (id: string, teamId: string | null) =>

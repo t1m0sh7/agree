@@ -90,12 +90,12 @@ describe('takeAttempt', () => {
       expect((await from('203.0.113.7')).denied).toBeNull();
     });
 
-    it('всего 30 в час на экземпляр', async () => {
+    it('всего 30 в час на сервер', async () => {
       for (let i = 0; i < 30; i++) expect((await from(`203.0.113.${i}`)).denied).toBeNull();
       expect((await from('203.0.113.99')).denied).toBe('rate_limited');
     });
 
-    it('возврат уменьшает и общий счет экземпляра', async () => {
+    it('возврат уменьшает и общий счет сервера', async () => {
       for (let i = 0; i < 40; i++) await (await from(`203.0.113.${i}`)).giveBack();
       expect((await from('203.0.113.99')).denied).toBeNull();
     });

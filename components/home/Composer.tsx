@@ -8,6 +8,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from "react";
+import { Fold } from "@/components/ui/Fold";
 import { Icon } from "@/components/ui/Icon";
 import { ACCEPT } from "@/lib/client/read-file";
 import { MAX_TRANSCRIPT_LENGTH } from "@/lib/schema";
@@ -89,7 +90,7 @@ export function Composer(props: Props) {
               ref={inputRef}
               rows={1}
               value={text}
-              placeholder="Вставьте расшифровку встречи"
+              placeholder="Вставьте текст встречи"
               spellCheck={false}
               readOnly={isReading}
               aria-invalid={error !== null}
@@ -148,7 +149,9 @@ export function Composer(props: Props) {
       </ViewTransition>
 
       <div id="transcript-error" aria-live="polite">
-        {error ? <p className="strip glass arrive">{error}</p> : null}
+        <Fold open={error !== null}>
+          <p className="strip glass">{error}</p>
+        </Fold>
       </div>
     </>
   );

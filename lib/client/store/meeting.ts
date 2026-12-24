@@ -1,5 +1,5 @@
 import type { MeetingSummary, Task } from "@/lib/schema";
-import type { Meeting, StoredTask } from "./types";
+import type { Meeting, StoredTask, TaskChanges } from "./types";
 
 /** Встреча из ответа сервера. Дата встречи: YYYY-MM-DD. */
 export function createMeeting(
@@ -26,6 +26,19 @@ export const createTask = (task: Task): StoredTask => ({
   done: false,
   deletedAt: null,
 });
+
+/** Что изменили в форме. Срок словами и числом это одно целое: уходят только вместе. */
+export function changedFields(before: Task, after: Task): TaskChanges {
+  const changes: TaskChanges = {};
+  if (after.title !== before.title) changes.title = after.title;
+  if (after.assignee !== before.assignee) changes.assignee = after.assignee;
+  if (after.approach !== before.approach) changes.approach = after.approach;
+  if (after.dueDate !== before.dueDate || after.deadline !== before.deadline) {
+    changes.dueDate = after.dueDate;
+    changes.deadline = after.deadline;
+  }
+  return changes;
+}
 
 export const liveTasks = ({ tasks }: Meeting) => tasks.filter((task) => task.deletedAt === null);
 

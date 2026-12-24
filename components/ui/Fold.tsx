@@ -1,16 +1,24 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 
 /**
  * Раскрытие на месте. Движение целиком в CSS (.fold в globals.css): ряд сетки растет от 0fr до 1fr,
  * высоту содержимого все время считает сам браузер. Прерванное движение, новое содержимое
  * или другая ширина окна не оставляют блок полуоткрытым: в JS нет высоты, которая могла бы устареть.
+ * Два блока подряд, один открыт, другой закрыт, плавно меняют одно содержимое на другое.
  */
 export function Fold({ open, id, children }: { open: boolean; id?: string; children: ReactNode }) {
-  // Закрытое содержимое убираем со страницы только после движения.
-  const [isMounted, setIsMounted] = useState(open);
-  if (open && !isMounted) setIsMounted(true);
+  const [wasOpen, setWasOpen] = useState(open);
+  const [isMounted, setIsMounted] = useState(open); // закрытое содержимое убираем только после движения
+  const [turn, setTurn] = useState(0); // каждое открытие начинается с чистого содержимого
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setIsMounted(true);
+      setTurn(turn + 1);
+    }
+  }
 
   return (
     <div
@@ -23,7 +31,21 @@ export function Fold({ open, id, children }: { open: boolean; id?: string; child
         if (isOwn && !open) setIsMounted(false);
       }}
     >
-      <div>{isMounted ? children : null}</div>
+      <div>
+        {isMounted ? (
+          <Kept key={turn} open={open}>
+            {children}
+          </Kept>
+        ) : null}
+      </div>
     </div>
   );
 }
+
+/** Пока блок сворачивается, в нем остается то, что было: иначе он опустел бы раньше, чем закрылся. */
+export const Kept = memo(
+  function Kept({ children }: { open: boolean; children: ReactNode }) {
+    return children;
+  },
+  (_, next) => !next.open,
+);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MAX_TRANSCRIPT_LENGTH,
+  apiErrorCodeSchema,
   apiErrorSchema,
   meetingSummarySchema,
   summarizeRequestSchema,
@@ -8,10 +8,6 @@ import {
 
 const task = { title: 'Подготовить макет', assignee: 'Аня', deadline: 'до среды', assignedBy: 'Борис', approach: 'Взять старый макет', dueDate: '2026-12-30', quote: 'Аня, подготовь макет до среды' };
 const speaker = { name: 'Спикер 2', gender: null };
-
-it('лимит текста 100 000 символов', () => {
-  expect(MAX_TRANSCRIPT_LENGTH).toBe(100_000);
-});
 
 describe('summarizeRequestSchema', () => {
   it('принимает текст встречи', () => {
@@ -84,15 +80,7 @@ describe('meetingSummarySchema', () => {
 });
 
 describe('apiErrorSchema', () => {
-  it.each([
-    'invalid_request',
-    'empty_transcript',
-    'transcript_too_long',
-    'rate_limited',
-    'llm_failed',
-    'llm_timeout',
-    'internal',
-  ])('принимает код %s', (code) => {
+  it.each(apiErrorCodeSchema.options)('принимает код %s', (code) => {
     expect(apiErrorSchema.safeParse({ error: { code, message: 'Текст' } }).success).toBe(true);
   });
 

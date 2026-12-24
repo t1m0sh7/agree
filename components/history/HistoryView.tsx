@@ -7,6 +7,7 @@ import { WithMeetings } from "@/components/meeting/WithMeetings";
 import { formatDay } from "@/lib/client/dates";
 import { liveTasks } from "@/lib/client/store/meeting";
 import { useSession } from "@/lib/client/store/session";
+import { useTeam } from "@/lib/client/store/team";
 import type { Meeting } from "@/lib/client/store/types";
 import "./history.css";
 
@@ -16,6 +17,13 @@ export function HistoryView() {
 
 function History({ meetings }: { meetings: Meeting[] }) {
   const isGuest = useSession().status === "guest";
+  const members = useTeam().team?.members ?? [];
+
+  /** Автора называем, только если это коллега и он все еще в команде. */
+  function teamNote({ isMine, authorId }: Meeting): string {
+    const author = isMine ? undefined : members.find(({ userId }) => userId === authorId);
+    return author ? `Команда, ${author.email}` : "Команда";
+  }
 
   return (
     <section className="view">
@@ -29,7 +37,10 @@ function History({ meetings }: { meetings: Meeting[] }) {
             <li key={meeting.id} className="arrive" style={{ "--i": Math.min(index, 8) } as CSSProperties}>
               <Link className="meeting-row glass" href={`/meetings/${meeting.id}`}>
                 <time dateTime={meeting.date}>{formatDay(meeting.date)}</time>
-                <span className="name">{meeting.title}</span>
+                <span className="name">
+                  {meeting.title}
+                  {meeting.teamId ? <small>{teamNote(meeting)}</small> : null}
+                </span>
                 <span className="n">{progress(meeting)}</span>
               </Link>
             </li>

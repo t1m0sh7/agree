@@ -15,7 +15,7 @@ import { LoadingPanel } from "./LoadingPanel";
 import { NoAccounts } from "./NoAccounts";
 import "./account.css";
 
-type State = { status: "loading" } | { status: "ready"; invite: Invite } | { status: "problem"; text: string };
+type State = { status: "loading" } | { status: "ready"; invite: Invite } | { status: "member"; teamName: string } | { status: "problem"; text: string };
 
 const loadTeamApi = () => Promise.all([loadSupabase(), import("@/lib/supabase/team")]);
 
@@ -82,6 +82,16 @@ export function InviteView({ token }: { token: string }) {
     );
   }
 
+  if (state.status === "member") {
+    return (
+      <Card title="Вы уже в этой команде" text={`Встречи команды «${state.teamName}» лежат в истории вместе с вашими`}>
+        <Link className="btn main" href="/history">
+          <span className="tx">Открыть историю</span>
+        </Link>
+      </Card>
+    );
+  }
+
   const { teamName } = state.invite;
   return (
     <Card
@@ -100,7 +110,13 @@ export function InviteView({ token }: { token: string }) {
 
 async function findInvite(token: string): Promise<State> {
   try {
-    const [client, { getInvite }] = await loadTeamApi();
+    const [client, { acceptInvite, getInvite, getTeam }] = await loadTeamApi();
+    const team = await getTeam(client);
+    if (team) {
+      // Команда у человека одна. База отвечает без ошибки, только если приглашение в нее же, и ничего не меняет.
+      await acceptInvite(client, token);
+      return { status: "member", teamName: team.name };
+    }
     const invite = await getInvite(client, token);
     if (invite?.state === "ok") return { status: "ready", invite };
     return { status: "problem", text: explainError(new Error(`invite_${invite?.state ?? "not_found"}`)) };

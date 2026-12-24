@@ -1,6 +1,6 @@
 // Каждое изменение списка встреч это чистая функция. Ими пользуются и localStorage,
 // и экран: он показывает изменение сразу, не дожидаясь хранилища.
-import type { Meeting, StoredTask } from "./types";
+import type { Meeting, StoredTask, TaskChanges } from "./types";
 
 export type Change = (meetings: Meeting[]) => Meeting[];
 
@@ -16,10 +16,10 @@ export const saving =
 export const renaming = (id: string, title: string): Change =>
   inMeeting(id, (meeting) => ({ ...meeting, title }));
 
-export const updatingTask = (meetingId: string, task: StoredTask): Change =>
+export const updatingTask = (meetingId: string, taskId: string, changes: TaskChanges): Change =>
   inMeeting(meetingId, (meeting) => ({
     ...meeting,
-    tasks: meeting.tasks.map((item) => (item.id === task.id ? task : item)),
+    tasks: meeting.tasks.map((item) => (item.id === taskId ? { ...item, ...changes } : item)),
   }));
 
 export const addingTask = (meetingId: string, task: StoredTask): Change =>

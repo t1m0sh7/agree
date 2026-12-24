@@ -33,8 +33,13 @@
   text-align: left;
   font-size: 17px;
 }
-.unclear button + button {
+/* Линия над каждой строкой, а верхняя линия срезана: какая строка сейчас первая, CSS не знает */
+.unclear button {
   border-top: 1px solid var(--line);
+}
+.unclear > div {
+  margin-top: -1px;
+  clip-path: inset(1px -16px -16px);
 }
 .unclear button:disabled .fix,
 .from:disabled {
@@ -55,7 +60,7 @@
   padding: 20px 18px 16px;
 }
 #add-task,
-div.task-edit {
+.task-edit {
   margin-top: 8px;
 }
 
@@ -85,9 +90,6 @@ div.task-edit {
   color: var(--ink-2);
 }
 
-.head .acts {
-  flex-wrap: wrap;
-}
 .rename {
   display: flex;
   flex-wrap: wrap;
@@ -108,7 +110,6 @@ div.task-edit {
   font: 400 22px/30px var(--display);
 }
 
-/* Заглушка не мигает, когда встречи загрузились сразу */
 /* Каждый заход в раздел: заголовок выезжает из маски, остальное проступает следом */
 .view .mask > span {
   animation: head-in var(--d-enter) var(--e-spring) backwards;
@@ -128,6 +129,7 @@ div.task-edit {
     transform: translate3d(0, 105%, 0);
   }
 }
+/* Заглушка не мигает, когда встречи загрузились сразу */
 .rows-loading {
   animation: arrive-late 200ms 250ms backwards;
 }
@@ -143,6 +145,9 @@ div.task-edit {
   }
 }
 @media (max-width: 767px) {
+  .head .acts {
+    flex-wrap: wrap;
+  }
   .unclear {
     padding: 18px 22px 10px;
   }

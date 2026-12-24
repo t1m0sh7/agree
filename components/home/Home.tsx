@@ -10,8 +10,10 @@ import { Waiting } from "@/components/home/Waiting";
 import { MeetingView } from "@/components/meeting/MeetingView";
 import { Fold } from "@/components/ui/Fold";
 import { today } from "@/lib/client/dates";
+import { EXAMPLE_TEXT } from "@/lib/client/example";
 import { analysis, analyze, leaveAnalysis, resetAnalysis, save } from "@/lib/client/store/analysis";
 import { draft } from "@/lib/client/store/draft";
+import { keepUnfinished } from "@/lib/client/store/unfinished";
 import { useValue } from "@/lib/client/store/value";
 import { MAX_TRANSCRIPT_LENGTH } from "@/lib/schema";
 import { isSupabaseEnabled } from "@/lib/supabase/enabled";
@@ -48,6 +50,7 @@ export function Home() {
   useEffect(() => {
     const typed = input.current?.value;
     if (typed) draft.set({ ...draft.get(), text: typed });
+    void keepUnfinished();
     return leaveAnalysis;
   }, []);
 
@@ -97,12 +100,15 @@ export function Home() {
           onFile={attach}
           onSubmit={submit}
         />
-        <SourceNote source={source} onCancel={cancel} />
+        <Fold open={source.status !== "idle"}>
+          <SourceNote source={source} onCancel={cancel} />
+        </Fold>
         <Fold open={!isLoading}>
           <EntryNote
             date={date}
             isDateWrong={request.status === "error" && request.code === "invalid_meeting_date"}
             onDateChange={(value) => draft.set({ ...draft.get(), date: value })}
+            hasExample={request.status !== "success"}
             isExampleOff={isReading}
             onExample={insertExample}
           />
@@ -110,19 +116,21 @@ export function Home() {
       </div>
 
       <div className="output" ref={output} tabIndex={-1}>
-        {request.status === "error" ? (
-          <Failure
-            message={request.message}
-            onRetry={() => submit(true)}
-            canSignIn={isSupabaseEnabled && request.code === "guest_limit"}
-          />
-        ) : null}
+        <Fold open={request.status === "error"}>
+          {request.status === "error" ? (
+            <Failure
+              message={request.message}
+              onRetry={() => submit(true)}
+              canSignIn={isSupabaseEnabled && request.code === "guest_limit"}
+            />
+          ) : null}
+        </Fold>
         <div role="status">{isLoading ? <Waiting textLength={text.length} /> : null}</div>
         {request.status === "success" ? (
           <div>
-            {request.saving === "failed" ? (
-              <div className="strip glass arrive" role="alert">
-                <p>Встреча не сохранена, но итоги можно скопировать</p>
+            <Fold open={request.saving === "failed"}>
+              <div className="strip glass" role="alert">
+                <p>Встреча не сохранена, но резюме можно скопировать</p>
                 <div className="acts">
                   <button type="button" className="btn quiet" onClick={discard}>
                     <span className="tx">Не сохранять</span>
@@ -132,6 +140,9 @@ export function Home() {
                   </button>
                 </div>
               </div>
+            </Fold>
+            {request.meeting.transcript === EXAMPLE_TEXT ? (
+              <p className="example-note arrive">Это пример с готовым ответом. Попытка не потрачена</p>
             ) : null}
             <MeetingView key={request.meeting.id} meeting={request.meeting} isLocked={request.saving === "failed"} />
           </div>

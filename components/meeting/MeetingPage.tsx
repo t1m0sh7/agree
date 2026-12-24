@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { ConfirmDialog } from "@/components/tasks/ConfirmDialog";
 import { Fold } from "@/components/ui/Fold";
 import { Icon } from "@/components/ui/Icon";
@@ -36,7 +37,16 @@ function Page({ meeting, onRemove }: { meeting: Meeting; onRemove: () => void })
   const [isAsking, setIsAsking] = useState(false);
   const [isTextOpen, setIsTextOpen] = useState(false);
   const [isRenaming, setIsRenaming] = useState(false);
+  const [wasRenamed, setWasRenamed] = useState(false); // шапка вернулась: второй раз она не выезжает
   const canRemove = useCanRemove(meeting);
+
+  function closeName() {
+    flushSync(() => {
+      setIsRenaming(false);
+      setWasRenamed(true);
+    });
+    document.getElementById("rename")?.focus({ preventScroll: true });
+  }
 
   async function remove() {
     onRemove();
@@ -46,23 +56,26 @@ function Page({ meeting, onRemove }: { meeting: Meeting; onRemove: () => void })
 
   return (
     <section className="view">
-      {isRenaming ? (
-        <RenameForm meeting={meeting} onClose={() => setIsRenaming(false)} />
-      ) : (
-        <PageHead title={meeting.title} sub={formatDay(meeting.date)}>
-          <button type="button" className="btn quiet" onClick={() => setIsRenaming(true)}>
-            <Icon name="edit" />
-            <span className="tx">Переименовать</span>
-          </button>
-          {meeting.isMine === false ? null : <ShareButton meeting={meeting} />}
-          {canRemove ? (
-            <button type="button" className="btn quiet" onClick={() => setIsAsking(true)}>
-              <Icon name="bin" />
-              <span className="tx">Удалить встречу</span>
+      <div className={wasRenamed ? "head-is-here" : undefined}>
+        <Fold open={isRenaming}>
+          <RenameForm meeting={meeting} onClose={closeName} />
+        </Fold>
+        <Fold open={!isRenaming}>
+          <PageHead title={meeting.title} sub={formatDay(meeting.date)}>
+            <button type="button" id="rename" className="btn quiet" onClick={() => setIsRenaming(true)}>
+              <Icon name="edit" />
+              <span className="tx">Переименовать</span>
             </button>
-          ) : null}
-        </PageHead>
-      )}
+            {meeting.isMine === false ? null : <ShareButton meeting={meeting} />}
+            {canRemove ? (
+              <button type="button" className="btn quiet" onClick={() => setIsAsking(true)}>
+                <Icon name="bin" />
+                <span className="tx">Удалить встречу</span>
+              </button>
+            ) : null}
+          </PageHead>
+        </Fold>
+      </div>
 
       <MeetingView meeting={meeting} />
 
@@ -81,15 +94,14 @@ function Page({ meeting, onRemove }: { meeting: Meeting; onRemove: () => void })
         </Fold>
       </section>
 
-      {isAsking ? (
-        <ConfirmDialog
-          title="Удалить встречу?"
-          text="Резюме, задачи и текст встречи удалятся навсегда."
-          action="Удалить"
-          onConfirm={remove}
-          onClose={() => setIsAsking(false)}
-        />
-      ) : null}
+      <ConfirmDialog
+        open={isAsking}
+        title="Удалить встречу?"
+        text="Резюме, задачи и текст встречи удалятся навсегда."
+        action="Удалить"
+        onConfirm={remove}
+        onClose={() => setIsAsking(false)}
+      />
     </section>
   );
 }
@@ -112,7 +124,7 @@ function RenameForm({ meeting, onClose }: { meeting: Meeting; onClose: () => voi
 
   return (
     <form
-      className="rename glass arrive"
+      className="rename glass"
       onSubmit={submit}
       onKeyDown={(event) => event.key === "Escape" && onClose()}
     >

@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { EXAMPLE_TEXT } from "@/lib/client/example";
 import { checkFile, decodeText, type FileKind } from "@/lib/client/read-file";
 import { requestTranscript } from "@/lib/client/request-transcript";
 import { draft } from "@/lib/client/store/draft";
 import { session, startSession } from "@/lib/client/store/session";
-
-const EXAMPLE_TEXT =
-  "Договорились выпустить первую версию в пятницу. Аня подготовит макет, Борис проверит форму.";
 
 export type Source =
   | { status: "idle" }

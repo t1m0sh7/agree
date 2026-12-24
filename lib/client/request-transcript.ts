@@ -1,4 +1,5 @@
 import { explainError, explainResponse } from "@/lib/client/auth-messages";
+import { parseJson } from "@/lib/client/parse-json";
 import { getAccessToken } from "@/lib/client/store/session";
 import { transcribeResponseSchema, type TranscribeResponse } from "@/lib/schema";
 
@@ -36,12 +37,4 @@ export async function requestTranscript(file: File, { onProgress, signal }: Opti
   const result = transcribeResponseSchema.safeParse(body);
   if (xhr.status === 200 && result.success) return result.data;
   throw new Error(explainResponse(body));
-}
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined; // ответила платформа, а не наш сервер
-  }
 }

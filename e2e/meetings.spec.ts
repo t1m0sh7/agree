@@ -3,7 +3,7 @@ import { EXAMPLE_ANSWER, SummaryPage, answer, expectSeen } from './summary-page'
 
 // Что происходит с результатом дальше: история, правка, «Сделано», корзина, фильтры. Все как у гостя.
 
-const TEXT = 'Договорились выпустить первую версию в пятницу. Аня подготовит макет, Борис проверит форму.';
+const TEXT = 'На созвоне договорились выпустить первую версию в пятницу. Аня подготовит макет, Борис проверит форму.';
 
 const test = base.extend<{ app: SummaryPage }>({
   app: async ({ page }, provide) => {
@@ -110,6 +110,54 @@ test.describe('правка задач', () => {
     await check();
   });
 
+  for (const [name, press] of [
+    ['«Уточнить»', /Подготовить макет\s*нет срока/],
+    ['«Изменить»', 'Изменить: Подготовить макет'],
+  ] as const) {
+    test(`${name} и «Отмена»: карточка плавно раскрывается и сворачивается на своем месте`, async ({ app, page }) => {
+      await openResult(app);
+      const opener = page.getByRole('button', { name: press });
+      await expectSeen(opener);
+      await page.waitForTimeout(1000); // карточки пришли и остановились
+
+      /** Порядок карточек и высота первой в каждом кадре, пока идет движение. */
+      const watch = () =>
+        page.evaluate(
+          () =>
+            new Promise<{ orders: string[]; heights: number[] }>((resolve) => {
+              const list = document.querySelector('ul.list')!;
+              const names = new Map([...list.children].map((card, index) => [card.getAttribute('data-key'), index]));
+              const orders = new Set<string>();
+              const heights = new Set<number>();
+              const start = performance.now();
+              const frame = () => {
+                orders.add([...list.children].map((card) => names.get(card.getAttribute('data-key'))).join());
+                heights.add(Math.round(list.firstElementChild!.getBoundingClientRect().height));
+                if (performance.now() - start < 1200) requestAnimationFrame(frame);
+                else resolve({ orders: [...orders], heights: [...heights] });
+              };
+              frame();
+            }),
+        );
+
+      const opening = watch();
+      await opener.click();
+      const opened = await opening;
+      expect(opened.orders).toEqual(['0,1']);
+      expect(opened.heights.length, `высоты: ${opened.heights}`).toBeGreaterThan(3); // не прыжок: есть промежуточные кадры
+      await expectSeen(page.getByLabel('Что сделать'));
+
+      const closing = watch();
+      await button(page, 'Отмена').click();
+      const closed = await closing;
+      expect(closed.orders).toEqual(['0,1']);
+      expect(closed.heights.length, `высоты: ${closed.heights}`).toBeGreaterThan(3); // не прыжок: есть промежуточные кадры
+      expect(closed.heights.at(-1)).toBe(opened.heights[0]);
+      await expectSeen(button(page, 'Изменить: Подготовить макет'));
+      await expect(opener).toBeFocused();
+    });
+  }
+
   test('добавленная задача остается, без названия не сохраняется', async ({ app, page }) => {
     await openResult(app);
     await button(page, 'Добавить задачу').click();
@@ -195,7 +243,7 @@ test.describe('правка задач', () => {
   for (const [name, other] of [
     ['«Изменить» у другой задачи', 'Изменить: Проверить форму'],
     ['«Добавить задачу»', 'Добавить задачу'],
-    ['«Уточнить» в «Не договорились»', /Проверить форму\s*нет срока/],
+    ['«Уточнить» в «Осталось уточнить»', /Проверить форму\s*нет срока/],
   ] as const) {
     test(`пока форма открыта, ${name} не стирает введенное`, async ({ app, page }) => {
       const typed = 'Подготовить макет и показать Вере';
@@ -232,10 +280,10 @@ test.describe('правка задач', () => {
   });
 });
 
-test.describe('«Не договорились»', () => {
+test.describe('«Осталось уточнить»', () => {
   test('пример из задания: у обеих задач нет срока, «пятница» им не приписана', async ({ app, page }) => {
     await openResult(app);
-    const unclear = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Не договорились' }) }).last();
+    const unclear = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Осталось уточнить' }) }).last();
     await expect(unclear.getByRole('button')).toHaveText([/Подготовить макет\s*нет срока/, /Проверить форму\s*нет срока/]);
     await expect(unclear).not.toContainText(/пятниц|ответственн/i);
 
@@ -257,7 +305,7 @@ test.describe('«Не договорились»', () => {
         { title: 'Проверить права' },
       ]),
     );
-    const heading = page.getByRole('heading', { name: 'Не договорились' });
+    const heading = page.getByRole('heading', { name: 'Осталось уточнить' });
     const unclear = page.locator('section').filter({ has: heading }).last();
     await expect(unclear.getByRole('button')).toHaveText([
       /Обновить цены\s*нет ответственного/,
@@ -294,7 +342,7 @@ test.describe('корзина', () => {
     await page.goto('/tasks/trash');
     await pickBox(page, 'Подготовить макет').click();
     await deck(page).getByRole('button', { name: 'Удалить навсегда' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Удалить навсегда 1 задачу?' });
+    const dialog = page.getByRole('dialog', { name: 'Удалить 1 задачу?' });
     await dialog.getByRole('button', { name: 'Отмена' }).click();
     await expect(app.task('Подготовить макет')).toBeVisible();
 
@@ -366,6 +414,22 @@ test('фильтр по человеку и числа «Просрочено»,
   await expect(titles).toHaveText(['Проверить форму']);
   await people.getByRole('button', { name: 'Все', exact: true }).click();
   await expect(titles).toHaveCount(4);
+});
+
+test('карточка: просрочено, от кого и по своей инициативе, когда пол неизвестен', async ({ app }) => {
+  await openResult(
+    app,
+    answer([
+      { title: 'Отправить смету', assignee: 'Аня', assignedBy: 'Ольга', deadline: 'до воскресенья', dueDate: '2026-12-20' },
+      { title: 'Проверить форму', assignee: 'Женя', assignedBy: 'Женя' },
+    ]),
+  );
+  await expect(app.task('Отправить смету')).toContainText('от кого: Ольга');
+  await expect(app.task('Отправить смету')).toContainText('просрочено, до 20 декабря');
+  await expect(app.task('Проверить форму')).toContainText('по своей инициативе');
+  await expect(app.task('Проверить форму')).not.toContainText('просрочено');
+  await doneBox(app.page, 'Отправить смету').click();
+  await expect(app.task('Отправить смету')).not.toContainText('просрочено'); // сделано: торопить незачем
 });
 
 test('390 px: ни на одной странице нет горизонтальной прокрутки, кнопки не уходят за край', async ({ app, page }) => {

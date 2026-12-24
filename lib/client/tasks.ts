@@ -59,7 +59,7 @@ export function moveToTrash(list: TaskRow[]) {
     notify("Вернули на место");
   });
   const deletedAt = new Date().toISOString();
-  for (const { task, meeting } of list) void updateTask(meeting.id, { ...task, deletedAt });
+  for (const { task, meeting } of list) void updateTask(meeting.id, task.id, { deletedAt });
 }
 
 export function restoreFromTrash(list: TaskRow[]) {
@@ -68,7 +68,7 @@ export function restoreFromTrash(list: TaskRow[]) {
 }
 
 function putBack(list: TaskRow[]) {
-  for (const { task, meeting } of list) void updateTask(meeting.id, { ...task, deletedAt: null });
+  for (const { task, meeting } of list) void updateTask(meeting.id, task.id, { deletedAt: null });
 }
 
 export function deleteForever(list: TaskRow[]) {

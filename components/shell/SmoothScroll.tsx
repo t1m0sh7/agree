@@ -11,7 +11,7 @@ export function SmoothScroll() {
   const bar = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // Настройку «уменьшить движение» намеренно не учитываем: так решил заказчик
+    // Движение здесь часть оформления, поэтому настройку «уменьшить движение» не учитываем
     const lenis = new Lenis({ autoRaf: true, lerp: 0.1, respectReducedMotion: false });
     const track = bar.current!;
     const thumb = track.firstElementChild as HTMLElement;

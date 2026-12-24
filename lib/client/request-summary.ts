@@ -1,3 +1,4 @@
+import { parseJson } from "@/lib/client/parse-json";
 import { getAccessToken } from "@/lib/client/store/session";
 import { apiErrorSchema, meetingSummarySchema, type ApiErrorCode, type MeetingSummary } from "@/lib/schema";
 
@@ -29,7 +30,7 @@ export async function requestSummary(transcript: string, meetingDate?: string): 
       body: JSON.stringify({ transcript, meetingDate: meetingDate || undefined }),
       signal: controller.signal,
     });
-    // Читаем текстом: платформа при таймауте может вернуть HTML вместо JSON.
+    // Читаем текстом: nginx или хостинг при таймауте может вернуть HTML вместо JSON.
     const body = parseJson(await response.text());
 
     if (response.ok) {
@@ -41,7 +42,7 @@ export async function requestSummary(transcript: string, meetingDate?: string): 
 
     const apiError = apiErrorSchema.safeParse(body);
     if (apiError.success) return { ok: false, ...apiError.data.error };
-    // Ответ не от нашего роута, а от платформы: 429 дает Vercel Firewall, 504 таймаут функции.
+    // Ответ не от нашего роута, а от nginx или хостинга: 429 это слишком частые запросы, 504 таймаут.
     if (response.status === 429) return { ok: false, message: RATE_LIMITED_MESSAGE };
     if (response.status === 504) return { ok: false, message: TIMEOUT_MESSAGE };
     return { ok: false, message: FAILED_MESSAGE };
@@ -49,13 +50,5 @@ export async function requestSummary(transcript: string, meetingDate?: string): 
     return { ok: false, message: controller.signal.aborted ? TIMEOUT_MESSAGE : NETWORK_MESSAGE };
   } finally {
     clearTimeout(timer);
-  }
-}
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
   }
 }

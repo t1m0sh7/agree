@@ -16,7 +16,7 @@ import type { Meeting, MeetingStore } from "./types";
 
 export const LOCAL_KEY = "dogovorilis:meetings:v1";
 
-const meetingSchema = z.object({
+export const meetingSchema = z.object({
   id: z.string().min(1),
   title: z.string(),
   date: z.iso.date(),
@@ -53,7 +53,12 @@ export function createLocalStore(): MeetingStore {
     list: async () => read(),
     save: (meeting) => change(saving(meeting)),
     renameMeeting: (id, title) => change(renaming(id, title)),
-    updateTask: (meetingId, task) => change(updatingTask(meetingId, task)),
+    async updateTask(meetingId, taskId, changes) {
+      await change(updatingTask(meetingId, taskId, changes));
+      const task = read().flatMap(({ tasks }) => tasks).find(({ id }) => id === taskId);
+      if (!task) throw new Error("task_gone"); // удалили в соседней вкладке
+      return task;
+    },
     addTask: (meetingId, task) => change(addingTask(meetingId, task)),
     deleteTasks: (ids) => change(deletingTasks(ids)),
     removeMeeting: (id) => change(removingMeeting(id)),

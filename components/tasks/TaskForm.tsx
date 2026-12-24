@@ -1,15 +1,20 @@
 "use client";
 
-import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { DatePicker } from "@/components/ui/DatePicker";
+import { Fold } from "@/components/ui/Fold";
 import { MAX_DAY, MIN_DAY } from "@/lib/client/dates";
+import { bringIntoView } from "@/lib/client/motion/bring-into-view";
+import { changedFields } from "@/lib/client/store/meeting";
+import type { TaskChanges } from "@/lib/client/store/types";
 import type { Task } from "@/lib/schema";
 import "./tasks.css";
 
 type Props = {
   task?: Task; // нет: добавляем новую
   people: string[]; // подсказки к ответственному
-  onSave: (task: Task) => Promise<boolean>; // false: не записалось, форма остается с текстом
+  /** changes: только то, что изменили. */
+  onSave: (task: Task, changes: TaskChanges) => Promise<boolean>; // false: не записалось, форма остается с текстом
   onCancel: () => void;
   onRemove?: () => void;
 };
@@ -18,12 +23,21 @@ const EMPTY: Task = {
   title: "", assignee: null, deadline: null, dueDate: null, assignedBy: null, approach: null, quote: null,
 };
 
-export function TaskForm({ task = EMPTY, people, onSave, onCancel, onRemove }: Props) {
+export function TaskForm({ task: given = EMPTY, people, onSave, onCancel, onRemove }: Props) {
+  const [task] = useState(given); // какой она была при открытии: с этим сравниваем правки
   const [isEmpty, setIsEmpty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [said, setSaid] = useState(task.deadline); // срок словами со встречи
   const [dueDate, setDueDate] = useState(task.dueDate ?? "");
   const id = useId();
+  const formRef = useRef<HTMLFormElement>(null);
+
+  // Форма только начала раскрываться. autoFocus прокрутил бы страницу рывком.
+  useEffect(() => {
+    const form = formRef.current!;
+    form.querySelector("input")!.focus({ preventScroll: true });
+    bringIntoView(form);
+  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -37,7 +51,7 @@ export function TaskForm({ task = EMPTY, people, onSave, onCancel, onRemove }: P
       return;
     }
     setIsSaving(true);
-    await onSave({
+    const edited: Task = {
       ...task,
       title,
       assignee: read("assignee"),
@@ -45,7 +59,8 @@ export function TaskForm({ task = EMPTY, people, onSave, onCancel, onRemove }: P
       dueDate: dueDate || null,
       // Дату стерли: срока больше нет, и слова о нем тоже убираем.
       deadline: task.dueDate && !dueDate ? null : said,
-    });
+    };
+    await onSave(edited, changedFields(task, edited));
     setIsSaving(false);
   }
 
@@ -55,24 +70,23 @@ export function TaskForm({ task = EMPTY, people, onSave, onCancel, onRemove }: P
   }
 
   return (
-    <form className="task-form" onSubmit={submit} onKeyDown={closeOnEscape} noValidate>
+    <form ref={formRef} className="task-form" onSubmit={submit} onKeyDown={closeOnEscape} noValidate>
       <label className="wide">
         <span>Что сделать</span>
         <input
           name="title"
           maxLength={1000}
           defaultValue={task.title}
-          autoFocus
           autoComplete="off"
           aria-invalid={isEmpty}
           aria-describedby={isEmpty ? `${id}-error` : undefined}
           onChange={() => setIsEmpty(false)}
         />
-        {isEmpty ? (
+        <Fold open={isEmpty}>
           <em id={`${id}-error`} role="alert">
             Напишите, что нужно сделать
           </em>
-        ) : null}
+        </Fold>
       </label>
       <label>
         <span>Кто делает</span>
@@ -99,7 +113,7 @@ export function TaskForm({ task = EMPTY, people, onSave, onCancel, onRemove }: P
           isOptional
           onChange={setDueDate}
         />
-        {said ? (
+        <Fold open={Boolean(said)}>
           <small>
             На встрече сказали: «{said}»
             {/* Дату убирают в календаре, а слова без даты только так. */}
@@ -115,7 +129,7 @@ export function TaskForm({ task = EMPTY, people, onSave, onCancel, onRemove }: P
               </button>
             )}
           </small>
-        ) : null}
+        </Fold>
       </div>
       <label className="wide">
         <span>Как сделать</span>

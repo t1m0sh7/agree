@@ -36,7 +36,7 @@ it("правка, корзина, добавление и удаление за�
   const one = meeting();
   const [first, second] = one.tasks;
   await store.save(one);
-  await store.updateTask(one.id, { ...first, done: true, deletedAt: "2026-12-24T10:00:00.000Z" });
+  await store.updateTask(one.id, first.id, { done: true, deletedAt: "2026-12-24T10:00:00.000Z" });
   await store.deleteTasks([second.id]);
   await store.addTask(one.id, createTask({ ...task, title: "Новая" }));
   const [{ tasks }] = await store.list();

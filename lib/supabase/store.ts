@@ -4,7 +4,7 @@ import type { Meeting, MeetingStore, StoredTask } from "@/lib/client/store/types
 import { z } from "zod";
 import { speakerSchema } from "@/lib/schema";
 
-type TaskRow = {
+type TaskRecord = {
   id: string;
   title: string;
   assignee: string | null;
@@ -27,7 +27,7 @@ type MeetingRow = {
   transcript: string;
   summary: string;
   speakers: unknown[];
-  tasks: TaskRow[];
+  tasks: TaskRecord[];
 };
 
 const TASK_COLUMNS =
@@ -74,15 +74,18 @@ export function createSupabaseStore(client: SupabaseClient): MeetingStore {
       mustChange(data, error);
     },
 
-    async updateTask(meetingId, task) {
-      const { id, ...fields } = toRow(task);
+    /** Пишет только измененные поля и возвращает задачу из базы: в ней могут быть свежие правки коллег. */
+    async updateTask(meetingId, taskId, changes) {
       const { data, error } = await client
         .from("tasks")
-        .update(clean(fields))
-        .eq("id", id)
+        .update(clean(toRow(changes)))
+        .eq("id", taskId)
         .eq("meeting_id", meetingId)
-        .select("id");
-      mustChange(data, error);
+        .select(TASK_COLUMNS)
+        .overrideTypes<TaskRecord[], { merge: false }>();
+      if (error) throw error;
+      if (!data.length) throw new Error("task_gone"); // удалили навсегда или закрыли доступ
+      return toTask(data[0]);
     },
 
     async addTask(meetingId, task) {
@@ -92,8 +95,9 @@ export function createSupabaseStore(client: SupabaseClient): MeetingStore {
       if (error) throw error;
     },
 
+    /** Только из корзины: если коллега успел вернуть задачу, она останется. */
     async deleteTasks(ids) {
-      const { error } = await client.from("tasks").delete().in("id", ids);
+      const { error } = await client.from("tasks").delete().in("id", ids).not("deleted_at", "is", null);
       if (error) throw error;
     },
 
@@ -136,7 +140,8 @@ function clean<T>(value: T): T {
   );
 }
 
-const toRow = (task: StoredTask): TaskRow => ({
+/** Полей, которых нет в task, в запросе тоже не будет: clean их выбросит, и база их не тронет. */
+const toRow = (task: Partial<StoredTask>): Partial<TaskRecord> => ({
   id: task.id,
   title: task.title,
   assignee: task.assignee,
@@ -149,7 +154,7 @@ const toRow = (task: StoredTask): TaskRow => ({
   deleted_at: task.deletedAt,
 });
 
-const toTask = (row: TaskRow): StoredTask => ({
+const toTask = (row: TaskRecord): StoredTask => ({
   id: row.id,
   title: row.title,
   assignee: row.assignee,
@@ -173,6 +178,7 @@ const toMeeting = (row: MeetingRow, userId?: string): Meeting => ({
   tasks: readRows(row.tasks, toTask),
   teamId: row.team_id,
   isMine: row.created_by === userId,
+  authorId: row.created_by,
 });
 
 const toDay = (day: string) => z.iso.date().parse(day);

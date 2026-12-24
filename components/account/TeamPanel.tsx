@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { CopyButton } from "@/components/meeting/CopyButton";
 import { ConfirmDialog } from "@/components/tasks/ConfirmDialog";
+import { Fold } from "@/components/ui/Fold";
 import { explainError } from "@/lib/client/auth-messages";
 import { reloadMeetings } from "@/lib/client/store/meetings";
 import { loadSupabase } from "@/lib/client/store/session";
@@ -48,7 +49,11 @@ export function TeamPanel({ userId }: { userId: string }) {
       ) : (
         <NewTeam isBusy={isBusy} run={run} />
       )}
-      <div role="alert">{problem ? <p className="problem">{problem}</p> : null}</div>
+      <div role="alert">
+        <Fold open={problem !== null}>
+          <p className="problem">{problem}</p>
+        </Fold>
+      </div>
     </div>
   );
 }
@@ -78,6 +83,7 @@ type MembersProps = { team: Team; userId: string; isBusy: boolean; run: Run };
 
 function Members({ team, userId, isBusy, run }: MembersProps) {
   const isOwner = team.ownerId === userId;
+  const isAlone = team.members.length === 1;
   const [link, setLink] = useState<string | null>(null);
   const [question, setQuestion] = useState<{ title: string; text: string; action: string; confirm: () => void } | null>(null);
 
@@ -107,9 +113,9 @@ function Members({ team, userId, isBusy, run }: MembersProps) {
       title: "Выйти из команды?",
       // Последний участник забирает свои встречи, а чужие база удаляет вместе с командой.
       text:
-        team.members.length === 1
-          ? "Вы последний участник, поэтому команда удалится. Открытые вами встречи снова станут личными, а встречи тех, кто ушел раньше, удалятся навсегда."
-          : "Общие встречи станут недоступны, в том числе открытые вами. Личные останутся. Когда команду покинет последний участник, встречи всех, кто ушел раньше, удалятся навсегда.",
+        isAlone
+          ? "Команда удалится. Ваши встречи останутся у вас, а встречи тех, кто ушел раньше, удалятся навсегда."
+          : "Вы перестанете видеть общие встречи, даже те, что открыли сами. Личные останутся у вас.",
       action: "Выйти",
       confirm: () => run((api, client) => api.leaveTeam(client, team.id)),
     });
@@ -141,18 +147,18 @@ function Members({ team, userId, isBusy, run }: MembersProps) {
         ))}
       </ul>
 
-      {link ? (
+      <Fold open={link !== null}>
         <div className="field-line">
           <input
             readOnly
-            value={link}
+            value={link ?? ""}
             aria-label="Ссылка-приглашение"
             onFocus={(event) => event.currentTarget.select()}
           />
-          <CopyButton text={link} label="Скопировать" />
+          <CopyButton text={link ?? ""} label="Скопировать" />
         </div>
-      ) : null}
-      {link ? <p>Ссылка на одного человека, действует 7 дней</p> : null}
+        <p>Ссылка на одного человека, действует 7 дней</p>
+      </Fold>
 
       <div className="panel-row">
         {isOwner ? (
@@ -160,14 +166,22 @@ function Members({ team, userId, isBusy, run }: MembersProps) {
             <span className="tx">{link ? "Еще одна ссылка" : "Пригласить"}</span>
           </button>
         ) : null}
-        <button type="button" className="btn quiet" disabled={isBusy} onClick={askLeave}>
-          <span className="tx">Выйти из команды</span>
-        </button>
+        {isOwner && !isAlone ? null : (
+          <button type="button" className="btn quiet" disabled={isBusy} onClick={askLeave}>
+            <span className="tx">Выйти из команды</span>
+          </button>
+        )}
       </div>
+      {isOwner && !isAlone ? <p>Чтобы выйти из команды, сначала передайте права</p> : null}
 
-      {question ? (
-        <ConfirmDialog {...question} onConfirm={question.confirm} onClose={() => setQuestion(null)} />
-      ) : null}
+      <ConfirmDialog
+        open={question !== null}
+        title={question?.title ?? ""}
+        text={question?.text ?? ""}
+        action={question?.action ?? ""}
+        onConfirm={() => question?.confirm()}
+        onClose={() => setQuestion(null)}
+      />
     </>
   );
 }

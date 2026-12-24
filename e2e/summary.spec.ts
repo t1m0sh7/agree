@@ -5,8 +5,10 @@ const test = base.extend<{ app: SummaryPage }>({
   app: async ({ page }, provide) => provide(new SummaryPage(page)),
 });
 
+/** Пример из задания. На него ответ готов заранее, на сервер он не уходит. */
 const EXAMPLE_TEXT =
   'Договорились выпустить первую версию в пятницу. Аня подготовит макет, Борис проверит форму.';
+const MEETING_TEXT = `На созвоне: ${EXAMPLE_TEXT}`;
 const OWN_TEXT = 'Мои заметки: созвонились с поставщиком.';
 const EMPTY_MESSAGE = 'Вставьте текст встречи, чтобы получить резюме';
 const NO_TASKS_MESSAGE = 'На встрече не договорились о конкретных задачах';
@@ -47,11 +49,11 @@ test.describe('ввод', () => {
 
   test('Ctrl+Enter в поле запускает обработку', async ({ app }) => {
     await app.open();
-    await app.input.fill(EXAMPLE_TEXT);
+    await app.input.fill(MEETING_TEXT);
     await app.input.press('Control+Enter');
 
     await expect(app.summaryHeading).toBeVisible();
-    expect(app.sent).toEqual([EXAMPLE_TEXT]);
+    expect(app.sent).toEqual([MEETING_TEXT]);
   });
 
   test('«Попробовать на примере» в пустом поле подставляет текст из задания без вопроса', async ({ app }) => {
@@ -92,14 +94,14 @@ test.describe('загрузка и результат', () => {
     await page.clock.setFixedTime('2026-12-24T12:00:00');
     await app.open();
     await expect(app.date).toContainText('24 декабря');
-    await app.summarize(EXAMPLE_TEXT);
+    await app.summarize(MEETING_TEXT);
     await expect(app.summaryHeading).toBeVisible();
 
     await app.setDate('21.12.2026');
     await expect(app.date).toContainText('21 декабря');
     await app.summarize(OWN_TEXT);
     await expect.poll(() => app.sentDates).toEqual(['2026-12-24', '2026-12-21']);
-    expect(app.sent).toEqual([EXAMPLE_TEXT, OWN_TEXT]);
+    expect(app.sent).toEqual([MEETING_TEXT, OWN_TEXT]);
   });
 
   test('пока ждем ответ, видна загрузка и кнопка заблокирована', async ({ app, page }) => {
@@ -109,7 +111,7 @@ test.describe('загрузка и результат', () => {
       await ready;
       await route.fulfill({ json: EXAMPLE_ANSWER });
     });
-    await app.summarize(EXAMPLE_TEXT);
+    await app.summarize(MEETING_TEXT);
 
     await expect(app.loading).toBeVisible();
     // Подпись кнопки на время загрузки может поменяться, поэтому ищем ее по типу действия.
@@ -124,9 +126,9 @@ test.describe('загрузка и результат', () => {
     expect(app.sent).toHaveLength(1);
   });
 
-  test('пример: два раздела, сроки у задач не показаны', async ({ app, page }) => {
+  test('текст задания с сервера: два раздела, сроки у задач не показаны', async ({ app, page }) => {
     await app.open();
-    await app.summarize(EXAMPLE_TEXT);
+    await app.summarize(MEETING_TEXT);
 
     await expect(app.summaryHeading).toBeVisible();
     await expect(page.getByText(EXAMPLE_ANSWER.summary)).toBeVisible();
@@ -175,7 +177,7 @@ test.describe('загрузка и результат', () => {
     await expect(page.getByText(NO_TASKS_MESSAGE)).toBeVisible();
   });
 
-  test('«Скопировать итоги» кладет в буфер сообщение по людям', async ({ app, page, context, browserName }) => {
+  test('«Скопировать резюме» кладет в буфер сообщение по людям', async ({ app, page, context, browserName }) => {
     // Прочитать буфер из теста разрешает только Chromium. В других браузерах проверяем, что запись удалась.
     const canRead = browserName === 'chromium';
     if (canRead) await context.grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -215,7 +217,7 @@ test.describe('загрузка и результат', () => {
         Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError'));
     });
     await app.open();
-    await app.summarize(EXAMPLE_TEXT);
+    await app.summarize(MEETING_TEXT);
     await app.copy.click();
 
     await expect(page.getByText(/Не удалось скопировать.*вручную/)).toBeVisible();
@@ -223,6 +225,61 @@ test.describe('загрузка и результат', () => {
     await expect(page.getByText(/denied|NotAllowed/i)).toBeHidden();
     await expect(page.getByText(EXAMPLE_ANSWER.summary)).toBeVisible();
   });
+});
+
+test.describe('готовый пример', () => {
+  test('загрузка и результат как у настоящего, но запрос не уходит и попытка не тратится', async ({ app, page }) => {
+    await app.open();
+    await app.insertExample.click();
+    const start = Date.now();
+    await app.submit.click();
+    await expectSeen(app.loading.getByText('Обрабатываем текст встречи'));
+    await expect(app.input).toHaveValue(EXAMPLE_TEXT);
+    await expect(app.summaryHeading).toBeVisible();
+    expect(Date.now() - start, 'ответ не должен выскакивать сразу').toBeGreaterThan(2000);
+    await expectSeen(page.getByText('Это пример с готовым ответом. Попытка не потрачена'));
+    await expect(app.task('Подготовить макет')).toContainText('Аня');
+    await expect(app.task('Проверить форму')).toContainText('Борис');
+    for (const title of ['Подготовить макет', 'Проверить форму']) {
+      await expect(app.task(title)).not.toContainText(/пятниц|декабр|срок/i);
+    }
+    await expect(app.insertExample).toBeHidden(); // резюме готово, предлагать пример незачем
+    await expect(app.input).toHaveValue('');
+    expect(app.sent).toEqual([]);
+
+    await app.openSection('История');
+    await page.reload();
+    await expect(page.getByRole('link', { name: /Выпуск первой версии/ })).toContainText('сделано 0 из 2');
+  });
+
+  test('пример с дописанным словом это уже свой текст: он уходит на сервер', async ({ app, page }) => {
+    await app.open();
+    await app.insertExample.click();
+    await app.input.press('End');
+    await app.input.pressSequentially(' Срочно');
+    await app.submit.click();
+    await expect(app.summaryHeading).toBeVisible();
+    await expect(page.getByText(EXAMPLE_ANSWER.summary)).toBeVisible();
+    await expect(page.getByText('Попытка не потрачена')).toBeHidden();
+    expect(app.sent).toEqual([`${EXAMPLE_TEXT} Срочно`]);
+  });
+});
+
+test('черновик и дата переживают обновление страницы, разобранный текст не возвращается', async ({ app, page }) => {
+  await page.clock.setFixedTime('2026-12-24T12:00:00');
+  await app.open();
+  await app.input.fill(OWN_TEXT);
+  await app.setDate('21.12.2026');
+  await page.reload();
+  await expect(app.input).toHaveValue(OWN_TEXT);
+  await expect(app.date).toContainText('21 декабря');
+
+  await app.submit.click();
+  await expect(app.summaryHeading).toBeVisible();
+  expect(app.sentDates).toEqual(['2026-12-21']);
+  await page.reload();
+  await expect(app.date).toContainText('24 декабря');
+  await expect(app.input).toHaveValue('');
 });
 
 test('второй разбор подряд: результат снова виден на самом деле', async ({ app, page }) => {
@@ -234,7 +291,7 @@ test('второй разбор подряд: результат снова ви
           : answer([{ title: 'Позвонить поставщику', assignee: 'Вера' }], { summary: 'Поставка начнется в январе.' }),
     }),
   );
-  await app.summarize(EXAMPLE_TEXT);
+  await app.summarize(MEETING_TEXT);
   await expectSeen(page.getByText(EXAMPLE_ANSWER.summary));
 
   // Поле освободилось само: следующую встречу можно вставлять сразу, прошлый результат пока на месте.
@@ -269,7 +326,7 @@ test.describe('ушли со страницы во время обработки
       await ready;
       await route.fulfill({ json: EXAMPLE_ANSWER });
     });
-    await app.summarize(EXAMPLE_TEXT);
+    await app.summarize(MEETING_TEXT);
     await expect(app.loading).toBeVisible();
     await app.openSection('История');
     return respond;
@@ -288,14 +345,14 @@ test.describe('ушли со страницы во время обработки
     const respond = await leaveWhileLoading(app);
     await app.openSection('Новая встреча');
     await expectSeen(app.loading.getByText('Обрабатываем текст встречи'));
-    await expect(app.input).toHaveValue(EXAMPLE_TEXT);
+    await expect(app.input).toHaveValue(MEETING_TEXT);
     await expect(page.getByRole('button', { name: /Сделать резюме|Обрабатываем/ })).toBeDisabled();
     await app.input.press('Control+Enter');
 
     respond();
     await expectSeen(page.getByText(EXAMPLE_ANSWER.summary));
     await expect(app.input).toHaveValue('');
-    expect(app.sent).toEqual([EXAMPLE_TEXT]);
+    expect(app.sent).toEqual([MEETING_TEXT]);
   });
 });
 
@@ -311,7 +368,7 @@ test.describe('прошлый результат', () => {
       await ready;
       await route.fulfill({ status: 502, json: apiError('llm_failed', 'Не получилось обработать') });
     });
-    await app.summarize(EXAMPLE_TEXT);
+    await app.summarize(MEETING_TEXT);
     await expect(page.getByText(EXAMPLE_ANSWER.summary)).toBeVisible();
 
     await app.summarize(OWN_TEXT);
@@ -330,17 +387,17 @@ test.describe('прошлый результат', () => {
 test.describe('до загрузки скриптов', () => {
   test('вставленный текст не теряется и отправляется', async ({ app }) => {
     const loadScripts = await app.openBeforeHydration();
-    await app.input.fill(EXAMPLE_TEXT);
+    await app.input.fill(MEETING_TEXT);
     // Счетчик не ожил: значит, скрипты действительно задержаны.
     await expect(app.counter).toHaveText(/^\s*0 \//);
 
     loadScripts();
-    await expect(app.counter).toHaveText(new RegExp(`^\\s*${EXAMPLE_TEXT.length} /`));
-    await expect(app.input).toHaveValue(EXAMPLE_TEXT);
+    await expect(app.counter).toHaveText(new RegExp(`^\\s*${MEETING_TEXT.length} /`));
+    await expect(app.input).toHaveValue(MEETING_TEXT);
 
     await app.submit.click();
     await expect(app.summaryHeading).toBeVisible();
-    expect(app.sent).toEqual([EXAMPLE_TEXT]);
+    expect(app.sent).toEqual([MEETING_TEXT]);
   });
 
   test('ранний клик по кнопке не перезагружает страницу и не стирает текст', async ({ app, page }) => {
@@ -349,12 +406,12 @@ test.describe('до загрузки скриптов', () => {
       if (request.isNavigationRequest()) documents += 1;
     });
     const loadScripts = await app.openBeforeHydration();
-    await app.input.fill(EXAMPLE_TEXT);
+    await app.input.fill(MEETING_TEXT);
     await app.submit.click();
 
     loadScripts();
-    await expect(app.counter).toHaveText(new RegExp(`^\\s*${EXAMPLE_TEXT.length} /`));
-    await expect(app.input).toHaveValue(EXAMPLE_TEXT);
+    await expect(app.counter).toHaveText(new RegExp(`^\\s*${MEETING_TEXT.length} /`));
+    await expect(app.input).toHaveValue(MEETING_TEXT);
     expect(documents).toBe(1);
   });
 });
@@ -367,7 +424,7 @@ test.describe('фокус', () => {
       await ready;
       await route.fulfill({ json: EXAMPLE_ANSWER });
     });
-    await app.summarize(EXAMPLE_TEXT);
+    await app.summarize(MEETING_TEXT);
     await expect(app.focused.getByText(/Обрабатываем/)).toBeVisible();
 
     respond();
@@ -380,7 +437,7 @@ test.describe('фокус', () => {
         ? route.fulfill({ status: 502, json: apiError('llm_failed', 'Не получилось обработать') })
         : route.fulfill({ json: EXAMPLE_ANSWER }),
     );
-    await app.summarize(EXAMPLE_TEXT);
+    await app.summarize(MEETING_TEXT);
     await app.retry.click();
 
     await expect(app.focused.getByRole('heading', { name: 'Резюме встречи' })).toBeVisible();
@@ -388,7 +445,7 @@ test.describe('фокус', () => {
 
   test('после Ctrl+Enter фокус остается в поле', async ({ app }) => {
     await app.open();
-    await app.input.fill(EXAMPLE_TEXT);
+    await app.input.fill(MEETING_TEXT);
     await app.input.press('Control+Enter');
 
     await expect(app.summaryHeading).toBeVisible();
@@ -404,28 +461,28 @@ test.describe('ошибки', () => {
         ? route.fulfill({ status: 502, json: apiError('llm_failed', message) })
         : route.fulfill({ json: EXAMPLE_ANSWER }),
     );
-    await app.summarize(EXAMPLE_TEXT);
+    await app.summarize(MEETING_TEXT);
 
     await expect(app.alert).toContainText(message);
-    await expect(app.input).toHaveValue(EXAMPLE_TEXT);
+    await expect(app.input).toHaveValue(MEETING_TEXT);
 
     await app.retry.click();
     await expect(app.summaryHeading).toBeVisible();
     await expect(app.alert).toBeHidden();
     await expect(app.input).toHaveValue(''); // разобран: место для следующей встречи
-    expect(app.sent).toEqual([EXAMPLE_TEXT, EXAMPLE_TEXT]);
+    expect(app.sent).toEqual([MEETING_TEXT, MEETING_TEXT]);
   });
 
   test('обрыв сети: понятное сообщение и повтор', async ({ app }) => {
     await app.open((route, attempt) =>
       attempt === 1 ? route.abort('internetdisconnected') : route.fulfill({ json: EXAMPLE_ANSWER }),
     );
-    await app.summarize(EXAMPLE_TEXT);
+    await app.summarize(MEETING_TEXT);
 
     await expect(app.alert).toContainText(
       'Не удалось связаться с сервером. Проверьте интернет и попробуйте еще раз',
     );
-    await expect(app.input).toHaveValue(EXAMPLE_TEXT);
+    await expect(app.input).toHaveValue(MEETING_TEXT);
 
     await app.retry.click();
     await expect(app.summaryHeading).toBeVisible();
@@ -434,7 +491,7 @@ test.describe('ошибки', () => {
   test('сервер молчит: через две минуты клиент прекращает ждать', async ({ app, page }) => {
     await page.clock.install();
     await app.open(() => new Promise(() => {}));
-    await app.summarize(EXAMPLE_TEXT);
+    await app.summarize(MEETING_TEXT);
     await expect(app.loading).toBeVisible();
 
     // Раньше сдаваться нельзя: сервер сам отвечает ошибкой на 110-й секунде.
@@ -445,7 +502,7 @@ test.describe('ошибки', () => {
     await page.clock.fastForward('00:06');
     await expect(app.alert).toBeVisible();
     await expect(app.retry).toBeVisible();
-    await expect(app.input).toHaveValue(EXAMPLE_TEXT);
+    await expect(app.input).toHaveValue(MEETING_TEXT);
   });
 
   // Так отвечает хостинг, когда падает сама функция: наш формат ошибки до клиента не доходит.
@@ -455,12 +512,12 @@ test.describe('ошибки', () => {
   ] as const) {
     test(`${name}: человеческое сообщение без технических деталей`, async ({ app }) => {
       await app.open((route) => route.fulfill({ status, body }));
-      await app.summarize(EXAMPLE_TEXT);
+      await app.summarize(MEETING_TEXT);
 
       await expect(app.alert).toContainText(/[а-яё]{3,}/i);
       await expect(app.alert).not.toContainText(/html|FUNCTION|JSON|Unexpected|Error|undefined|zod/i);
       await expect(app.retry).toBeVisible();
-      await expect(app.input).toHaveValue(EXAMPLE_TEXT);
+      await expect(app.input).toHaveValue(MEETING_TEXT);
     });
   }
 });
@@ -485,7 +542,7 @@ test('на телефоне все помещается по ширине', asyn
   await expect(app.submit).toBeVisible();
   expect(await overflow()).toBeLessThanOrEqual(0);
 
-  await app.summarize(EXAMPLE_TEXT);
+  await app.summarize(MEETING_TEXT);
   await expect(app.tasksHeading).toBeVisible();
   expect(await overflow()).toBeLessThanOrEqual(0);
 });
@@ -511,7 +568,7 @@ test('CSP не мешает странице, но не пускает чужи�
   });
   const violations = () => page.evaluate(() => (window as unknown as { blocked: string[] }).blocked);
   await app.open();
-  await app.summarize(EXAMPLE_TEXT);
+  await app.summarize(MEETING_TEXT);
   await expect(app.summaryHeading).toBeVisible();
   // Свои шрифты загрузились: next/font раздает их с нашего адреса.
   const fonts = await page.evaluate(async () =>

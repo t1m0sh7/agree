@@ -58,7 +58,7 @@ function Trash({ meetings }: { meetings: Meeting[] }) {
       </ol>
       {rows.length === 0 ? (
         <div className="empty glass arrive">
-          <p>Корзина пуста. Удаленные задачи будут ждать здесь, пока вы не решите, что с ними делать</p>
+          <p>Корзина пуста</p>
         </div>
       ) : null}
 
@@ -85,15 +85,14 @@ function Trash({ meetings }: { meetings: Meeting[] }) {
         </Deck>
       ) : null}
 
-      {asking ? (
-        <ConfirmDialog
-          title={`Удалить навсегда ${plural(asking.length, "задачу", "задачи", "задач")}?`}
-          text={`Вернуть ${asking.length === 1 ? "ее" : "их"} будет нельзя.`}
-          action="Удалить"
-          onConfirm={() => act(deleteForever, asking)}
-          onClose={() => setAsking(null)}
-        />
-      ) : null}
+      <ConfirmDialog
+        open={asking !== null}
+        title={`Удалить ${plural(asking?.length ?? 0, "задачу", "задачи", "задач")}?`}
+        text={asking?.length === 1 ? "Она удалится навсегда." : "Они удалятся навсегда."}
+        action="Удалить"
+        onConfirm={() => act(deleteForever, asking ?? [])}
+        onClose={() => setAsking(null)}
+      />
     </section>
   );
 }

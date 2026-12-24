@@ -1,4 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
+import { EXAMPLE_ANSWER, EXAMPLE_TEXT } from "@/lib/client/example";
+import { meetingSummarySchema } from "@/lib/schema";
 import { analysis, analyze, leaveAnalysis, resetAnalysis, save } from "./analysis";
 import { draft } from "./draft";
 import { notice } from "./notice";
@@ -23,6 +25,30 @@ it("разобрали: поле пустое, результат на экра�
   await analyze("текст", "2026-12-21");
   expect(draft.get()).toEqual({ text: "", date: null });
   expect(analysis.get()).toMatchObject({ status: "success", saving: "done", meeting: { transcript: "текст" } });
+});
+
+it("пример: запрос не уходит, ответ готовый, дальше все как обычно", async () => {
+  vi.useFakeTimers();
+  write(EXAMPLE_TEXT);
+  const running = analyze(EXAMPLE_TEXT, "2026-12-21");
+  expect(analysis.get().status).toBe("loading");
+  await vi.advanceTimersByTimeAsync(3_000);
+  await running;
+  vi.useRealTimers();
+  expect(requestSummary).not.toHaveBeenCalled();
+  expect(saveMeeting).toHaveBeenCalledTimes(1);
+  expect(draft.get().text).toBe("");
+  expect(analysis.get()).toMatchObject({ status: "success", meeting: { title: EXAMPLE_ANSWER.title } });
+});
+
+it("пример изменили хоть на символ: обычный запрос", async () => {
+  await analyze(`${EXAMPLE_TEXT}!`, "2026-12-21");
+  expect(requestSummary).toHaveBeenCalledWith(`${EXAMPLE_TEXT}!`, "2026-12-21");
+});
+
+it("готовый ответ подходит под нашу схему, а цитаты есть в тексте", () => {
+  expect(meetingSummarySchema.parse(EXAMPLE_ANSWER)).toEqual(EXAMPLE_ANSWER);
+  for (const { quote } of EXAMPLE_ANSWER.tasks) expect(EXAMPLE_TEXT).toContain(quote);
 });
 
 it("ошибка: текст и дата остаются", async () => {

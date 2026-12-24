@@ -86,6 +86,9 @@
 .panel + .panel {
   margin-top: 14px;
 }
+.guest-panel {
+  margin-bottom: 14px;
+}
 .panel h2 {
   font: 400 22px/30px var(--display);
   letter-spacing: -0.02em;
@@ -164,15 +167,6 @@
   }
   .panel {
     padding: 20px 22px;
-  }
-  .toast {
-    width: max-content;
-    max-width: calc(100vw - 24px);
-    white-space: normal;
-    height: auto;
-    min-height: 54px;
-    line-height: 20px;
-    padding-block: 8px;
   }
   .toast.move-question {
     flex-wrap: wrap;

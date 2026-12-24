@@ -21,6 +21,12 @@
   font-size: 17px;
   overflow-wrap: anywhere;
 }
+.meeting-row small {
+  display: block;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink-2);
+}
 .meeting-row:hover .name {
   text-decoration: underline;
   text-decoration-thickness: 1px;

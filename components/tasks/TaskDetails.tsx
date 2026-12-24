@@ -17,7 +17,7 @@ export function TaskDetails({ row: { task, meeting }, withMeeting }: { row: Task
               </dd>
             </div>
             <div>
-              <dt>Итог</dt>
+              <dt>Резюме</dt>
               <dd>{firstSentences(meeting.summary)}</dd>
             </div>
           </>

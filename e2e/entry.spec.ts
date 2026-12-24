@@ -32,14 +32,15 @@ const layoutProblems = (page: Page) =>
       const inner = fold.firstElementChild!;
       if (fold.inert) {
         if (box(fold).height > 1) problems.push(`закрытый блок занимает место: ${box(fold).height}px`);
-      } else if (inner.scrollHeight > box(fold).height + 1) {
+      } else if (inner.scrollHeight > box(fold).height + 8) {
+        // 8 px: у ссылок карточки невидимая зона нажатия чуть выходит за блок, самого текста там нет.
         problems.push(`обрезано: ${inner.textContent}, видно ${box(fold).height} из ${inner.scrollHeight}px`);
       }
     }
 
     const blocks = [
       ...document.querySelectorAll(
-        'main .ask, .composer, main .strip, .date-button, .example-link, .fail p, .fail button, .waiting > *, .results > *',
+        'main .ask, .composer, main .strip, .date-button, .example-link, .fail p, .fail button, .waiting > *, .results > :not(.fold), .results > .fold > div > *',
       ),
     ].filter((element) => element.checkVisibility() && !element.closest('[inert]'));
     for (const [index, one] of blocks.entries()) {

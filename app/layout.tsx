@@ -11,9 +11,17 @@ import "lenis/dist/lenis.css";
 import "./globals.css";
 import "@/components/shell/shell.css";
 
+const TITLE = "Договорились";
+const DESCRIPTION = "Вставьте текст встречи и получите краткое резюме и список задач.";
+const IMAGE = { url: "/og.png", width: 1200, height: 630, alt: "О чем договорились на встрече?" };
+
 export const metadata: Metadata = {
-  title: { default: "Договорились", template: "%s. Договорились" },
-  description: "Вставьте расшифровку встречи и получите краткое резюме и список задач.",
+  // Полный адрес картинки для мессенджеров. Записывается при сборке
+  metadataBase: process.env.SITE_URL ? new URL(process.env.SITE_URL) : null,
+  title: { default: TITLE, template: `%s. ${TITLE}` },
+  description: DESCRIPTION,
+  openGraph: { type: "website", locale: "ru_RU", siteName: TITLE, title: TITLE, description: DESCRIPTION, images: [IMAGE] },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {

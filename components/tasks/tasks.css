@@ -52,12 +52,10 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.empty .btn {
-  margin: 18px 0 0 -4px;
-  font-family: var(--text);
-  letter-spacing: normal;
-}
 
+.task .task-form {
+  padding: 6px 0 2px 10px;
+}
 .task-form {
   display: grid;
   grid-template-columns: 1fr 1fr;

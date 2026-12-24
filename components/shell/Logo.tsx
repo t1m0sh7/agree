@@ -1,92 +1,10 @@
-/** Рукопожатие. Просветы вырезаны маской, поэтому знак ложится на любой фон. */
+/** Знак: волна разговора переходит в столбик, рядом еще два. Цвет берет у текста. */
 export function Logo() {
   return (
-    <svg viewBox="0 0 64 64" aria-hidden="true">
-      <mask id="handshake" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
-        <g transform="translate(31.4 33.2) scale(1.150) translate(-32.5 -34.5)">
-          <path
-            d="M13 29L24 19.5H32"
-            stroke="#fff"
-            strokeWidth="12"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            fill="none"
-          />
-          <path
-            d="M38 31.5L49 42"
-            stroke="#fff"
-            strokeWidth="9.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            fill="none"
-          />
-          <path
-            d="M36 48.5l2.8 2.8"
-            stroke="#000"
-            strokeWidth="15.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            fill="none"
-          />
-          <path
-            d="M36 48.5l2.8 2.8"
-            stroke="#fff"
-            strokeWidth="9"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            fill="none"
-          />
-          <path
-            d="M27.5 46.5l2.8 2.8"
-            stroke="#000"
-            strokeWidth="15.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            fill="none"
-          />
-          <path
-            d="M27.5 46.5l2.8 2.8"
-            stroke="#fff"
-            strokeWidth="9"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            fill="none"
-          />
-          <path
-            d="M19.5 40.5l2.8 2.8"
-            stroke="#000"
-            strokeWidth="15.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            fill="none"
-          />
-          <path
-            d="M19.5 40.5l2.8 2.8"
-            stroke="#fff"
-            strokeWidth="9"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            fill="none"
-          />
-          <path
-            d="M54 28L39 18L27.5 29"
-            stroke="#000"
-            strokeWidth="18.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            fill="none"
-          />
-          <path
-            d="M54 28L39 18L27.5 29"
-            stroke="#fff"
-            strokeWidth="11"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            fill="none"
-          />
-        </g>
-      </mask>
-      <path d="M0 0h64v64H0z" fill="currentColor" mask="url(#handshake)" />
+    <svg viewBox="0 0 66 37" fill="currentColor" aria-hidden="true">
+      <path d="M33.8 7.4C33.8 3.5 37.1 0 42.1 0H42.82V29.19C42.82 34.61 37.54 36.96 33.18 36.96C27.07 36.96 23.91 33.68 21.4 31.32C18.41 28.49 15.2 25.47 11.03 25.47C7.23 25.47 3.97 27.92 0 32.12C2.03 20.79 8.8 17.05 13.77 17.05C18.97 17.05 21.62 20.58 23.95 23.45C25.21 25.01 27.54 28.16 30.08 28.16C32.22 28.16 33.8 26.26 33.8 23.11Z" />
+      <path d="M45.29 7.4C45.29 3.5 48.59 0 53.59 0H54.31V29.56C54.31 33.46 51.01 36.96 46.01 36.96H45.29Z" />
+      <path d="M56.78 7.4C56.78 3.5 60.08 0 65.08 0H65.8V29.56C65.8 33.46 62.5 36.96 57.5 36.96H56.78Z" />
     </svg>
   );
 }

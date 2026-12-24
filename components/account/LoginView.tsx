@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, ViewTransition, type FormEvent } from "react";
+import { Fold } from "@/components/ui/Fold";
 import { Icon } from "@/components/ui/Icon";
 import { explainError, safeNext } from "@/lib/client/auth-messages";
 import { loadSupabase, startSession, useSession } from "@/lib/client/store/session";
@@ -141,7 +142,9 @@ function Login() {
         </ViewTransition>
 
         <div id="login-message" role="alert">
-          {message ? <p className="strip glass arrive">{message}</p> : null}
+          <Fold open={message !== null}>
+            <p className="strip glass">{message}</p>
+          </Fold>
         </div>
 
         <p className="login-switch">

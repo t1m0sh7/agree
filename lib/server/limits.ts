@@ -1,4 +1,4 @@
-// Сколько встреч можно разобрать за день. Счетчики лежат в базе: у serverless-функций общей памяти нет.
+// Сколько встреч можно разобрать за день. Счетчики лежат в базе, чтобы перезапуск сервера их не обнулял.
 import { createHmac } from "node:crypto";
 import { isIPv6 } from "node:net";
 import type { SupabaseClient } from "@supabase/supabase-js";
