@@ -95,6 +95,11 @@ describe('takeAttempt', () => {
       expect((await from('203.0.113.99')).denied).toBe('rate_limited');
     });
 
+    it('возврат уменьшает и общий счет экземпляра', async () => {
+      for (let i = 0; i < 40; i++) await (await from(`203.0.113.${i}`)).giveBack();
+      expect((await from('203.0.113.99')).denied).toBeNull();
+    });
+
     it('возвращенная попытка снова доступна', async () => {
       for (let i = 0; i < 4; i++) await from('203.0.113.7');
       await (await from('203.0.113.7')).giveBack();
@@ -128,7 +133,8 @@ describe('takeAttempt', () => {
   it('возвращает попытку тому же, кто ее занял', async () => {
     const { giveBack } = await takeAttempt(request({ 'x-real-ip': '203.0.113.7' }));
     await giveBack();
-    expect(sent('return_summary').p_subject).toBe(sent('take_summary').p_subject);
+    // Вместе с общей: иначе сбой модели выжег бы дневной лимит всему сайту.
+    expect(sent('return_summary')).toEqual({ p_subject: sent('take_summary').p_subject, p_total: 'total' });
   });
 });
 

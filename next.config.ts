@@ -21,6 +21,10 @@ const contentSecurityPolicy = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  // Сборка для своего сервера: в .next/standalone лежит все, что нужно для запуска, npm install там не нужен.
+  output: "standalone",
+  // Картинки на сервере не обрабатываем. Поэтому двоичный пакет sharp не нужен, scripts/deploy.sh его не отправляет.
+  images: { unoptimized: true },
   poweredByHeader: false,
   async headers() {
     return [

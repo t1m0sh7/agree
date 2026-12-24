@@ -51,8 +51,14 @@ export class SummaryPage {
   readonly insertExample: Locator;
   readonly keepOwnText: Locator;
   readonly replaceOwnText: Locator;
-  readonly outdated: Locator;
   readonly counter: Locator;
+  readonly file: Locator;
+  readonly date: Locator;
+  readonly calendar: Locator;
+  /** Поле внутри календаря. */
+  readonly dateInput: Locator;
+  /** «До какого числа» в форме задачи. */
+  readonly taskDate: Locator;
   readonly copy: Locator;
   readonly copied: Locator;
   /** Элемент с фокусом. Если фокус потерян (на body), не находит ничего. */
@@ -67,13 +73,18 @@ export class SummaryPage {
     this.retry = page.getByRole('button', { name: 'Повторить' });
     this.summaryHeading = page.getByRole('heading', { name: 'Резюме встречи' });
     this.tasksHeading = page.getByRole('heading', { name: 'Задачи', exact: true });
-    this.insertExample = page.getByRole('button', { name: 'Вставить пример' });
+    this.insertExample = page.getByRole('button', { name: 'Попробовать на примере' });
     this.keepOwnText = page.getByRole('button', { name: 'Оставить мой текст' });
     this.replaceOwnText = page.getByRole('button', { name: 'Заменить', exact: true });
-    this.outdated = page.getByText('Текст в поле изменился');
     this.counter = page.getByText(/^\s*[\d\s]+ \/ 100\s000/);
     this.copy = page.getByRole('button', { name: 'Скопировать итоги' });
     this.copied = page.getByRole('button', { name: 'Скопировано' });
+    this.file = page.locator('input[type="file"]');
+    this.date = page.getByRole('button', { name: /^Дата встречи/ });
+    this.calendar = page.getByRole('dialog', { name: /^Выбор даты|^До какого числа/ });
+    // Календарей на странице бывает два: у встречи и в форме задачи. Открыт всегда один.
+    this.dateInput = page.getByLabel('Дата: день, месяц, год').filter({ visible: true });
+    this.taskDate = page.getByRole('button', { name: /^До какого числа/ });
     this.focused = page.locator(':focus');
   }
 
@@ -103,16 +114,36 @@ export class SummaryPage {
     await this.page.goto('/', { waitUntil });
   }
 
-  /** Страница видна, но скрипты еще не пришли. Возвращает функцию, которая их пропускает. */
+  /** Страница видна, но скрипты приложения еще не пришли. /theme.js не держим: без него страница не рисуется. */
   async openBeforeHydration(): Promise<() => void> {
     let release = () => {};
     const released = new Promise<void>((resolve) => (release = resolve));
-    await this.page.route(/\.js(\?|$)/, async (route) => {
+    await this.page.route(/\/_next\/.*\.js(\?|$)/, async (route) => {
       await released;
       await route.continue();
     });
     await this.open(undefined, 'domcontentloaded');
     return release;
+  }
+
+  /** Дата в виде ДД.ММ.ГГГГ. Пустая строка стирает дату. */
+  async setDate(text: string, button = this.date) {
+    await button.click();
+    await this.dateInput.fill(text);
+    await this.dateInput.press('Enter');
+    await expect(this.calendar).toBeHidden();
+  }
+
+  async attach(name: string, content: string | Buffer) {
+    await this.file.setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(content) });
+  }
+
+  async openSection(section: 'Новая встреча' | 'История' | 'Задачи') {
+    const address = { 'Новая встреча': '/', История: '/history', Задачи: '/tasks' }[section];
+    await this.page.getByRole('navigation', { name: 'Разделы' }).getByRole('link', { name: section }).click();
+    // Переход идет без перезагрузки страницы, поэтому ждем, пока новый раздел откроется.
+    await expect(this.page).toHaveURL(address);
+    if (address !== '/') await expect(this.page.getByRole('heading', { name: section, level: 1 })).toBeVisible();
   }
 
   async summarize(text: string) {

@@ -1,35 +1,41 @@
 import {
+  useEffect,
+  useEffectEvent,
   useLayoutEffect,
+  useRef,
   useState,
   ViewTransition,
   type KeyboardEvent,
   type RefObject,
 } from "react";
 import { Icon } from "@/components/ui/Icon";
+import { ACCEPT } from "@/lib/client/read-file";
 import { MAX_TRANSCRIPT_LENGTH } from "@/lib/schema";
 
-const EXAMPLE_TEXT =
-  "Договорились выпустить первую версию в пятницу. Аня подготовит макет, Борис проверит форму.";
-
 const LINE = 26;
-const PADDING = 31; // сверху и снизу внутри поля
-const BUTTONS_ROW = 53;
+const PADDING = 17; // над текстом и под ним, как в home.css
+const BUTTONS_ROW = 50;
 
 type Props = {
   text: string;
   error: string | null;
   isLoading: boolean;
+  /** Идет чтение файла: его текст заменит то, что в поле, поэтому править пока нельзя. */
+  isReading: boolean;
   /** Под полем уже есть ответ: показываем две строки текста. */
   isCompact: boolean;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   onTextChange: (text: string) => void;
+  onFile: (file: File) => void;
   onSubmit: (fromButton: boolean) => void;
 };
 
 /** Поле: узкая строка, пока пусто, и карточка по росту текста, когда он есть. */
 export function Composer(props: Props) {
-  const { text, error, isLoading, isCompact, inputRef, onTextChange, onSubmit } = props;
-  const [isConfirming, setIsConfirming] = useState(false);
+  const { text, error, isLoading, isReading, isCompact, inputRef, onTextChange, onFile, onSubmit } = props;
+  const isBusy = isLoading || isReading;
+  const isDropping = useFileDrop((file) => isBusy || onFile(file));
+  const picker = useRef<HTMLInputElement>(null);
   const [height, setHeight] = useState<number>();
 
   // Высота по тексту. Само движение от старой высоты к новой делает transition в home.css.
@@ -40,44 +46,29 @@ export function Composer(props: Props) {
       const { scrollTop } = input;
       input.style.height = "0";
       const needed = input.scrollHeight;
-      const visible = Math.min(needed, rows * LINE + PADDING);
-      input.style.height = `${visible}px`;
+      const full = rows * LINE + PADDING * 2;
+      const isLong = needed > full + 1;
+      // Длинный текст обрываем ровно под последней целой строкой: в нижний отступ заглядывала бы половина следующей.
+      input.style.height = `${isLong ? full - PADDING : needed}px`;
       input.scrollTop = scrollTop;
       // Плавная прокрутка страницы не трогает поле, только когда в нем есть что прокручивать.
-      input.toggleAttribute("data-lenis-prevent", needed > visible + 1);
-      setHeight(visible + BUTTONS_ROW);
+      input.toggleAttribute("data-lenis-prevent", isLong);
+      setHeight(Math.min(needed, full) + BUTTONS_ROW);
     }
     measure();
     addEventListener("resize", measure);
     return () => removeEventListener("resize", measure);
   }, [text, isCompact, inputRef]);
 
-  function insertExample() {
-    setIsConfirming(false);
-    onTextChange(EXAMPLE_TEXT);
-    inputRef.current?.focus();
-  }
-
-  function requestExample() {
-    const hasOwnText = text.trim() !== "" && text !== EXAMPLE_TEXT;
-    if (hasOwnText) setIsConfirming(true);
-    else insertExample();
-  }
-
-  function keepOwnText() {
-    setIsConfirming(false);
-    inputRef.current?.focus();
-  }
-
-  function submit(fromButton: boolean) {
-    setIsConfirming(false);
-    onSubmit(fromButton);
-  }
+  // Сжатое поле показывает начало текста, где бы ни стоял курсор.
+  useLayoutEffect(() => {
+    if (isCompact) inputRef.current!.scrollTop = 0;
+  }, [isCompact, inputRef]);
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
     event.preventDefault();
-    if (!event.repeat) submit(false);
+    if (!event.repeat) onSubmit(false);
   }
 
   return (
@@ -87,6 +78,7 @@ export function Composer(props: Props) {
         <div
           className={text ? "composer glass arrive is-open" : "composer glass arrive"}
           style={text ? { height } : undefined}
+          data-drop={isDropping || undefined}
         >
           <div className="field">
             <label className="sr" htmlFor="transcript">
@@ -99,25 +91,35 @@ export function Composer(props: Props) {
               value={text}
               placeholder="Вставьте расшифровку встречи"
               spellCheck={false}
+              readOnly={isReading}
               aria-invalid={error !== null}
               aria-describedby="transcript-error transcript-counter transcript-hint"
-              onChange={(event) => {
-                setIsConfirming(false);
-                onTextChange(event.target.value);
-              }}
+              onChange={(event) => onTextChange(event.target.value)}
               onKeyDown={handleKeyDown}
             />
           </div>
 
           <button
             type="button"
-            className="btn quiet example"
-            disabled={isLoading}
-            onClick={requestExample}
+            className="btn quiet round attach"
+            aria-label="Приложить файл"
+            title={`Приложить файл: ${ACCEPT.replaceAll(",", ", ")}`}
+            disabled={isBusy}
+            onClick={() => picker.current!.click()}
           >
-            <Icon name="samples" />
-            <span className="tx">Вставить пример</span>
+            <Icon name="clip" />
           </button>
+          <input
+            ref={picker}
+            type="file"
+            hidden
+            accept={ACCEPT}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = ""; // чтобы тот же файл можно было выбрать еще раз
+              if (file) onFile(file);
+            }}
+          />
           <p id="transcript-counter" className="count">
             {formatCount(text.length)} / {formatCount(MAX_TRANSCRIPT_LENGTH)}
             <span className="sr"> символов</span>
@@ -128,8 +130,8 @@ export function Composer(props: Props) {
             type="button"
             className={isLoading ? "btn main run on" : "btn main run"}
             title="Ctrl+Enter или Cmd+Enter"
-            disabled={isLoading}
-            onClick={() => submit(true)}
+            disabled={isBusy}
+            onClick={() => onSubmit(true)}
           >
             <span className="swap">
               <span aria-hidden={isLoading}>Сделать резюме</span>
@@ -148,22 +150,38 @@ export function Composer(props: Props) {
       <div id="transcript-error" aria-live="polite">
         {error ? <p className="strip glass arrive">{error}</p> : null}
       </div>
-
-      {isConfirming ? (
-        <div className="strip glass arrive" role="group" aria-labelledby="example-question">
-          <p id="example-question">Заменить введенный текст примером?</p>
-          <div className="acts">
-            <button type="button" className="btn quiet" onClick={insertExample}>
-              Заменить
-            </button>
-            <button type="button" className="btn quiet" autoFocus onClick={keepOwnText}>
-              Оставить мой текст
-            </button>
-          </div>
-        </div>
-      ) : null}
     </>
   );
 }
 
 const formatCount = (value: number) => value.toLocaleString("ru-RU");
+
+/** Файл можно бросить в любое место страницы: мимо поля браузер открыл бы его вместо нее, и текст пропал бы. */
+function useFileDrop(onFile: (file: File) => void): boolean {
+  const [isOver, setIsOver] = useState(false);
+  const drop = useEffectEvent(onFile);
+
+  useEffect(() => {
+    const listeners = new AbortController();
+    const on = (name: "dragover" | "dragleave" | "drop", handle: (event: DragEvent) => void) =>
+      addEventListener(
+        name,
+        (event) => event.dataTransfer?.types.includes("Files") && handle(event), // выделенный текст тащат как обычно
+        { signal: listeners.signal },
+      );
+    on("dragover", (event) => {
+      event.preventDefault();
+      setIsOver(true);
+    });
+    on("dragleave", (event) => event.relatedTarget === null && setIsOver(false)); // вышли за край окна
+    on("drop", (event) => {
+      event.preventDefault();
+      setIsOver(false);
+      const file = event.dataTransfer!.files[0];
+      if (file) drop(file);
+    });
+    return () => listeners.abort();
+  }, []);
+
+  return isOver;
+}

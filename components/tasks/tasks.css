@@ -93,15 +93,35 @@
   font-style: normal;
   font-weight: 500;
 }
-.task-form input {
+.task-form input:not(.calendar-input) {
   display: block;
   width: 100%;
   height: 46px;
   padding: 0 14px;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--r-btn);
   background: var(--bar);
-  color-scheme: dark;
+}
+/* Дата здесь выглядит как соседние поля: подпись сверху, значение внутри */
+.task-form .date-button {
+  justify-content: flex-start;
+  width: 100%;
+  height: 46px;
+  margin-top: 25px;
+  padding: 0 14px;
+  background: var(--bar);
+  box-shadow: none;
+}
+.task-form .date-button .i {
+  margin: 0;
+}
+.task-form .date-button > span {
+  position: absolute;
+  bottom: calc(100% + 5px);
+  left: 14px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink-2);
 }
 .task-form input:focus-visible {
   outline-offset: -2px;

@@ -41,7 +41,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const { meetingDate = null } = body.data;
-  const transcript = body.data.transcript.replaceAll("\0", ""); // символ NUL база не хранит
+  const transcript = body.data.transcript.replaceAll("\0", "").toWellFormed(); // NUL и половинки эмодзи не примут ни база, ни модель
   if (!transcript.trim()) return errorResponse("empty_transcript");
   if (transcript.length > MAX_TRANSCRIPT_LENGTH) return errorResponse("transcript_too_long");
 

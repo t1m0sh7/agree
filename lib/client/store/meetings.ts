@@ -19,9 +19,8 @@ import { loadSupabase, session, startSession } from "./session";
 import type { Meeting, MeetingStore, StoredTask } from "./types";
 import { createValue, useValue } from "./value";
 
-type State = { status: "loading" | "ready" | "failed"; meetings: Meeting[] };
+type State = { status: "loading" | "ready" | "failed"; meetings: Meeting[]; problem?: string };
 
-const FAILED_MESSAGE = "Не удалось сохранить. Проверьте интернет и попробуйте еще раз";
 const NOT_PERSISTED_MESSAGE =
   "Браузер не дает сохранить данные: они останутся здесь, пока открыта вкладка";
 
@@ -54,7 +53,7 @@ function change(apply: Change, write: (store: MeetingStore) => Promise<void>): P
       await write(store);
     } catch (error) {
       ok = error instanceof NotPersistedError; // изменение живо, но только в этой вкладке
-      notify(ok ? NOT_PERSISTED_MESSAGE : explainError(error, FAILED_MESSAGE));
+      notify(ok ? NOT_PERSISTED_MESSAGE : explainError(error, "Не удалось сохранить"));
     }
     if (ok) saved = apply(saved);
     waiting = waiting.filter((item) => item !== apply);
@@ -85,9 +84,10 @@ export function reloadMeetings(): Promise<void> {
     try {
       saved = newestFirst(await store.list());
       show("ready");
-    } catch {
+    } catch (error) {
+      const text = explainError(error, "Не удалось загрузить встречи"); // заодно пишет код в журнал
       // Уже показанный список не убираем из-за одного неудачного обновления.
-      if (state.get().status !== "ready") show("failed");
+      if (state.get().status !== "ready") state.set({ status: "failed", meetings: [], problem: text });
     }
   });
 }

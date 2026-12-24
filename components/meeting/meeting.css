@@ -103,12 +103,31 @@ div.task-edit {
   padding: 0 16px;
   border: 0;
   outline-offset: -2px;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-btn);
   background: none;
   font: 400 22px/30px var(--display);
 }
 
 /* Заглушка не мигает, когда встречи загрузились сразу */
+/* Каждый заход в раздел: заголовок выезжает из маски, остальное проступает следом */
+.view .mask > span {
+  animation: head-in var(--d-enter) var(--e-spring) backwards;
+}
+.view .head p,
+.view .head .acts {
+  animation: arrive-late var(--d-fade) 180ms backwards;
+}
+.view[aria-busy="true"] .mask > span {
+  animation-delay: 250ms;
+}
+.head-is-here .head * {
+  animation: none;
+}
+@keyframes head-in {
+  from {
+    transform: translate3d(0, 105%, 0);
+  }
+}
 .rows-loading {
   animation: arrive-late 200ms 250ms backwards;
 }

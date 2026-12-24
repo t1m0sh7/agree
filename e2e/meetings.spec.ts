@@ -1,5 +1,5 @@
 import { test as base, expect, type Page } from '@playwright/test';
-import { EXAMPLE_ANSWER, SummaryPage, answer } from './summary-page';
+import { EXAMPLE_ANSWER, SummaryPage, answer, expectSeen } from './summary-page';
 
 // Что происходит с результатом дальше: история, правка, «Сделано», корзина, фильтры. Все как у гостя.
 
@@ -20,12 +20,6 @@ async function openResult(app: SummaryPage, json: Answer | typeof EXAMPLE_ANSWER
   await expect(app.summaryHeading).toBeVisible();
 }
 
-/** Переход идет без перезагрузки страницы, поэтому ждем, пока новый раздел откроется. */
-async function goTo(page: Page, section: 'История' | 'Задачи') {
-  await page.getByRole('navigation', { name: 'Разделы' }).getByRole('link', { name: section }).click();
-  await expect(page).toHaveURL(section === 'История' ? '/history' : '/tasks');
-  await expect(page.getByRole('heading', { name: section, level: 1 })).toBeVisible();
-}
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const doneBox = (page: Page, title: string) => page.getByRole('checkbox', { name: `Сделано: ${title}` });
 const pickBox = (page: Page, title: string) => page.getByRole('checkbox', { name: `Выбрать: ${title}` });
@@ -34,7 +28,7 @@ const deck = (page: Page) => page.getByRole('toolbar', { name: 'Действия
 test.describe('история', () => {
   test('результат попал в «Историю» и открывается после перезагрузки', async ({ app, page }) => {
     await openResult(app);
-    await goTo(page, 'История');
+    await app.openSection('История');
     await page.reload();
 
     const row = page.getByRole('link', { name: EXAMPLE_ANSWER.title });
@@ -55,7 +49,7 @@ test.describe('история', () => {
 
   test('встречу можно переименовать, пустое название не сохраняется', async ({ app, page }) => {
     await openResult(app);
-    await goTo(page, 'История');
+    await app.openSection('История');
     await page.getByRole('link', { name: EXAMPLE_ANSWER.title }).click();
     for (const [typed, expected] of [
       ['Запуск первой версии', 'Запуск первой версии'],
@@ -66,14 +60,14 @@ test.describe('история', () => {
       await button(page, 'Сохранить').click();
       await expect(page.getByRole('heading', { name: expected, level: 1 })).toBeVisible();
     }
-    await goTo(page, 'История');
+    await app.openSection('История');
     await page.reload();
     await expect(page.getByRole('link', { name: 'Запуск первой версии' })).toBeVisible();
   });
 
   test('встречу удаляют только после подтверждения', async ({ app, page }) => {
     await openResult(app);
-    await goTo(page, 'История');
+    await app.openSection('История');
     await page.getByRole('link', { name: EXAMPLE_ANSWER.title }).click();
 
     await button(page, 'Удалить встречу').click();
@@ -100,7 +94,7 @@ test.describe('правка задач', () => {
     await button(page, 'Изменить: Подготовить макет').click();
     await page.getByLabel('Что сделать').fill('Подготовить макет главной');
     await page.getByLabel('Кто делает').fill('Вера');
-    await page.getByLabel('До какого числа').fill('2026-12-29');
+    await app.setDate('29.12.2026', app.taskDate);
     await page.getByLabel('Как сделать').fill('Взять прошлый макет');
     await button(page, 'Сохранить').click();
 
@@ -111,7 +105,7 @@ test.describe('правка задач', () => {
       await expect(app.task('Проверить форму')).toContainText('Борис');
     };
     await check();
-    await goTo(page, 'Задачи');
+    await app.openSection('Задачи');
     await page.reload();
     await check();
   });
@@ -129,7 +123,7 @@ test.describe('правка задач', () => {
     // Ответственного и срок не указали: приложение ничего не дописало.
     expect(await app.facts('Написать тексты')).toBe('Написать тексты');
 
-    await goTo(page, 'Задачи');
+    await app.openSection('Задачи');
     await page.reload();
     await expect(app.task('Написать тексты')).toBeVisible();
   });
@@ -143,6 +137,58 @@ test.describe('правка задач', () => {
     await expect(app.task('Обновить цены')).toContainText('Марина');
     await expect(app.task('Обновить цены')).not.toContainText('после праздников');
     await expect(page.getByRole('button', { name: /Обновить цены\s*нет срока/ })).toBeVisible();
+  });
+
+  test('срок в форме: пустой остается пустым, Esc и Enter в календаре форму не трогают, дату можно стереть', async ({ app, page }) => {
+    await openResult(app);
+    await button(page, 'Изменить: Подготовить макет').click();
+    await page.getByLabel('Кто делает').fill('Вера');
+    await app.taskDate.click();
+    await expectSeen(app.calendar);
+    await page.keyboard.press('Escape');
+    await expect(app.calendar).toBeHidden();
+    await expect(page.getByLabel('Кто делает')).toHaveValue('Вера');
+    await expect(app.taskDate).not.toContainText(/\d/);
+    await button(page, 'Сохранить').click();
+    // Календарь открывали, но день не выбирали: сегодняшнее число не приписано.
+    await expect(app.task('Подготовить макет')).toContainText('Вера');
+    expect(await app.facts('Подготовить макет')).not.toMatch(/\d/);
+
+    await button(page, 'Изменить: Подготовить макет').click();
+    await app.setDate('29.12.2026', app.taskDate);
+    await expect(app.taskDate).toContainText('29 декабря');
+    await button(page, 'Сохранить').click();
+    await expect(app.task('Подготовить макет')).toContainText('до 29 декабря');
+
+    await button(page, 'Изменить: Подготовить макет').click();
+    await app.setDate('', app.taskDate);
+    await expect(app.taskDate).not.toContainText(/\d/);
+    await button(page, 'Сохранить').click();
+    await expect(app.task('Подготовить макет')).not.toContainText('29 декабря');
+    await app.openSection('Задачи');
+    await page.reload();
+    await expect(app.task('Подготовить макет')).not.toContainText('29 декабря');
+  });
+
+  test('«Убрать дату» в календаре стирает срок, второй Esc закрывает форму', async ({ app, page }) => {
+    await openResult(app, answer([{ title: 'Обновить цены', deadline: 'до вторника', dueDate: '2026-12-29' }]));
+    await button(page, 'Изменить: Обновить цены').click();
+    await app.taskDate.click();
+    await expectSeen(app.calendar);
+    await button(page, 'Убрать дату').click();
+    await expect(app.taskDate).toContainText('не выбрана');
+    await button(page, 'Сохранить').click();
+    await expect(page.getByRole('button', { name: /Обновить цены\s*нет/ })).toBeVisible();
+    await expect(app.task('Обновить цены')).not.toContainText(/вторник|29 декабря/);
+
+    await button(page, 'Изменить: Обновить цены').click();
+    await app.taskDate.click();
+    await expectSeen(app.calendar);
+    await page.keyboard.press('Escape');
+    await expect(app.calendar).toBeHidden();
+    await expect(page.getByLabel('Что сделать')).toBeVisible();
+    await page.getByLabel('Что сделать').press('Escape');
+    await expect(page.getByLabel('Что сделать')).toBeHidden();
   });
 
   // Как именно защитить форму, решает интерфейс: оставить обе, спросить, сохранить или не дать открыть вторую.
@@ -174,7 +220,7 @@ test.describe('правка задач', () => {
     await expect(doneBox(page, 'Подготовить макет')).toBeChecked();
     await expect(page.getByText('сделано 1 из 2')).toBeVisible();
 
-    await goTo(page, 'Задачи');
+    await app.openSection('Задачи');
     await page.reload();
     await expect(page.getByText('Открыто 1, сделано 1')).toBeVisible();
     await expect(doneBox(page, 'Подготовить макет')).toBeChecked();
@@ -196,8 +242,8 @@ test.describe('«Не договорились»', () => {
     // «Уточнить» открывает эту задачу. Срок назвали: напоминание о ней уходит, о второй остается.
     await unclear.getByRole('button', { name: /Подготовить макет/ }).click();
     await expect(page.getByLabel('Что сделать')).toHaveValue('Подготовить макет');
-    await expect(page.getByLabel('До какого числа')).toHaveValue('');
-    await page.getByLabel('До какого числа').fill('2026-12-29');
+    await expect(app.taskDate).not.toContainText(/\d/);
+    await app.setDate('29.12.2026', app.taskDate);
     await button(page, 'Сохранить').click();
     await expect(unclear.getByRole('button')).toHaveText([/Проверить форму/]);
   });
@@ -226,7 +272,7 @@ test.describe('«Не договорились»', () => {
 test.describe('корзина', () => {
   test('в корзину, «Вернуть», снова в корзину и удалить навсегда', async ({ app, page }) => {
     await openResult(app);
-    await goTo(page, 'Задачи');
+    await app.openSection('Задачи');
 
     await button(page, 'Выбрать').click();
     await pickBox(page, 'Подготовить макет').click();
@@ -264,7 +310,7 @@ test.describe('корзина', () => {
 
   test('выделить все сразу, отменить удаление кнопкой в сообщении', async ({ app, page }) => {
     await openResult(app);
-    await goTo(page, 'Задачи');
+    await app.openSection('Задачи');
     await button(page, 'Выбрать').click();
     await deck(page).getByRole('button', { name: 'Все' }).click();
     await expect(deck(page).getByRole('status')).toHaveText(/2/);
@@ -300,7 +346,7 @@ test('фильтр по человеку и числа «Просрочено»,
       { title: 'Обновить цены' },
     ]),
   );
-  await goTo(page, 'Задачи');
+  await app.openSection('Задачи');
   const titles = page.getByRole('main').getByRole('listitem').locator('.t');
   const people = page.getByRole('group', { name: 'Чьи задачи' });
   const periods = page.getByRole('group', { name: 'Какие задачи показать' });
@@ -362,18 +408,21 @@ test('390 px: ни на одной странице нет горизонтал�
   await expect(app.tasksHeading).toBeVisible();
   await button(page, 'Из разговора').first().click();
   await fits('результат');
-  await expect(page.locator('[data-moving]')).toHaveCount(0); // список под раскрытой карточкой остановился
+  // Список под раскрытой карточкой остановился.
+  const moving = () =>
+    page.locator('main').evaluate((main) => main.getAnimations({ subtree: true }).filter((item) => item instanceof CSSTransition).length);
+  await expect.poll(moving).toBe(0);
   await button(page, 'Изменить: Проверить форму').click();
   await expect(page.getByLabel('Что сделать')).toBeVisible();
   await fits('форма правки');
   await button(page, 'Отмена').click();
 
-  await goTo(page, 'История');
+  await app.openSection('История');
   await fits('история');
   await page.getByRole('link', { name: /Обсуждение поставок/ }).click();
   await expect(app.summaryHeading).toBeVisible();
   await fits('страница встречи');
-  await goTo(page, 'Задачи');
+  await app.openSection('Задачи');
   await expect(button(page, 'Выбрать')).toBeVisible();
   await fits('задачи');
   await button(page, 'Выбрать').click();

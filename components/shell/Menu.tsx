@@ -2,8 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef } from "react";
-import { getDeckPlace, setDeckPlace } from "@/components/shell/deck-store";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+  type KeyboardEvent,
+  type PointerEvent,
+} from "react";
+import { deckPlace } from "@/components/shell/deck-store";
+import { ThemeList } from "@/components/shell/ThemeList";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { createDock } from "@/lib/client/motion/dock";
 import { isSupabaseEnabled } from "@/lib/supabase/enabled";
@@ -35,26 +43,93 @@ export function Menu() {
   const pathname = usePathname();
   const menu = useRef<HTMLElement>(null);
   const slot = useRef<HTMLDivElement>(null);
+  const themeButton = useRef<HTMLButtonElement>(null);
+  const pressedWith = useRef("");
+  const [isThemeOpen, setIsThemeOpen] = useState(false);
   const active = MENU.findIndex(
     ({ href, paths }) => href === pathname || paths.some((path) => pathname.startsWith(path)),
   );
 
   useEffect(() => {
     const dock = createDock(menu.current!);
-    setDeckPlace({ slot: slot.current!, dock });
+    deckPlace.set({ slot: slot.current!, dock });
     return () => {
-      setDeckPlace(null);
+      deckPlace.set(null);
       dock.destroy();
     };
   }, []);
 
-  useEffect(() => getDeckPlace()?.dock.activate(active), [active]);
+  useEffect(() => deckPlace.get()?.dock.activate(active), [active]);
+  useEffect(() => deckPlace.get()?.dock.openThemes(isThemeOpen), [isThemeOpen]);
+
+  /** Курсор в полосе не левее кнопки «Тема». На узком экране темы стоят над полосой, зона выше. */
+  function isInThemeZone({ clientX: x, clientY: y }: { clientX: number; clientY: number }) {
+    const [bar, list] = [".menu-glass", ".menu-themes"].map((selector) =>
+      menu.current!.querySelector(selector)!.getBoundingClientRect(),
+    );
+    return (
+      x >= themeButton.current!.getBoundingClientRect().left &&
+      x <= Math.max(bar.right, list.right) &&
+      y >= Math.min(bar.top, list.top) &&
+      y <= bar.bottom
+    );
+  }
+
+  // Темы закрывает только уход курсора из зоны или касание мимо меню, выбор темы их не закрывает.
+  // Место курсора сверяем сами: во время смены темы браузер ложно сообщает, что он ушел с полосы.
+  useEffect(() => {
+    if (!isThemeOpen) return;
+    const page = document.documentElement;
+    const onMove = (event: globalThis.PointerEvent) => {
+      if (event.pointerType === "mouse" && !isInThemeZone(event)) setIsThemeOpen(false);
+    };
+    const onPress = (event: globalThis.PointerEvent) => {
+      if (!menu.current!.contains(event.target as Node) && !isInThemeZone(event)) {
+        setIsThemeOpen(false);
+      }
+    };
+    addEventListener("pointermove", onMove);
+    page.addEventListener("pointerleave", onMove); // курсор ушел из окна
+    addEventListener("pointerdown", onPress);
+    return () => {
+      removeEventListener("pointermove", onMove);
+      page.removeEventListener("pointerleave", onMove);
+      removeEventListener("pointerdown", onPress);
+    };
+  }, [isThemeOpen]);
+
+  function openOnHover(event: PointerEvent<HTMLElement>) {
+    if (event.pointerType !== "mouse" || (event.target as Element).closest(".menu-deck")) return;
+    if (isInThemeZone(event)) setIsThemeOpen(true);
+  }
+
+  function closeThemes() {
+    // Фокус стоял на образце: возвращаем его на кнопку, иначе он пропадет вместе со списком
+    if (document.activeElement?.closest(".menu-themes")) {
+      themeButton.current!.focus({ preventScroll: true });
+    }
+    setIsThemeOpen(false);
+  }
+  function handleKeyDown(event: KeyboardEvent) {
+    if (event.key === "Escape" && isThemeOpen) closeThemes();
+  }
+  function handleBlur(event: FocusEvent) {
+    const next = event.relatedTarget;
+    if (next && !menu.current!.contains(next)) setIsThemeOpen(false);
+  }
 
   return (
-    <nav className="menu" ref={menu} aria-label="Разделы">
-      <div className="menu-glass glass glass-pill" />
+    <nav
+      className="menu"
+      ref={menu}
+      aria-label="Разделы"
+      onKeyDown={handleKeyDown}
+      onBlur={handleBlur}
+      onPointerMove={openOnHover}
+    >
+      <div className="menu-glass" />
       <div className="menu-items">
-        <div className="menu-circle" />
+        <div className="menu-tile" />
         {MENU.map(({ href, label, short, icon }, index) => (
           <Link
             key={href}
@@ -70,7 +145,31 @@ export function Menu() {
             <span className="cap">{short}</span>
           </Link>
         ))}
+        <button
+          ref={themeButton}
+          type="button"
+          data-item
+          aria-label="Тема оформления"
+          aria-expanded={isThemeOpen}
+          aria-controls="themes"
+          onPointerDown={(event) => {
+            pressedWith.current = event.pointerType;
+          }}
+          onClick={() => {
+            // Мышь уже открыла список наведением, нажатие не должно его захлопнуть. Чем нажали, помним
+            // с pointerdown: сам click в Safari и после касания называет себя мышью.
+            setIsThemeOpen(pressedWith.current === "mouse" || !isThemeOpen);
+            pressedWith.current = ""; // следующий click может прийти с клавиатуры
+          }}
+        >
+          <i className="disc" />
+          <span className="ico">
+            <Icon name="palette" />
+          </span>
+          <span className="cap">Тема</span>
+        </button>
       </div>
+      <ThemeList open={isThemeOpen} />
       <div className="menu-deck">
         <div ref={slot} />
       </div>
@@ -80,6 +179,7 @@ export function Menu() {
             {label}
           </span>
         ))}
+        <span className="menu-tip">Тема</span>
       </div>
     </nav>
   );

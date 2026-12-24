@@ -1,6 +1,8 @@
 "use client";
 
-import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
+import { DatePicker } from "@/components/ui/DatePicker";
+import { MAX_DAY, MIN_DAY } from "@/lib/client/dates";
 import type { Task } from "@/lib/schema";
 import "./tasks.css";
 
@@ -20,7 +22,7 @@ export function TaskForm({ task = EMPTY, people, onSave, onCancel, onRemove }: P
   const [isEmpty, setIsEmpty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [said, setSaid] = useState(task.deadline); // срок словами со встречи
-  const dateInput = useRef<HTMLInputElement>(null);
+  const [dueDate, setDueDate] = useState(task.dueDate ?? "");
   const id = useId();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -34,14 +36,13 @@ export function TaskForm({ task = EMPTY, people, onSave, onCancel, onRemove }: P
       event.currentTarget.querySelector("input")?.focus();
       return;
     }
-    const dueDate = read("dueDate");
     setIsSaving(true);
     await onSave({
       ...task,
       title,
       assignee: read("assignee"),
       approach: read("approach"),
-      dueDate,
+      dueDate: dueDate || null,
       // Дату стерли: срока больше нет, и слова о нем тоже убираем.
       deadline: task.dueDate && !dueDate ? null : said,
     });
@@ -49,6 +50,7 @@ export function TaskForm({ task = EMPTY, people, onSave, onCancel, onRemove }: P
   }
 
   function closeOnEscape(event: KeyboardEvent) {
+    if (event.currentTarget.querySelector(":popover-open")) return; // Esc закрывает только календарь
     if (event.key === "Escape" && !isSaving) onCancel();
   }
 
@@ -88,20 +90,25 @@ export function TaskForm({ task = EMPTY, people, onSave, onCancel, onRemove }: P
         ))}
       </datalist>
       <div>
-        <label>
-          <span>До какого числа</span>
-          <input ref={dateInput} name="dueDate" type="date" defaultValue={task.dueDate ?? ""} min="2000-01-01" max="2099-12-31" />
-        </label>
+        <DatePicker
+          id={`${id}-date`}
+          label="До какого числа"
+          value={dueDate}
+          min={MIN_DAY}
+          max={MAX_DAY}
+          isOptional
+          onChange={setDueDate}
+        />
         {said ? (
           <small>
             На встрече сказали: «{said}»
-            {/* Дату стирают в самом поле, а слова без даты только так. */}
+            {/* Дату убирают в календаре, а слова без даты только так. */}
             {task.dueDate ? null : (
               <button
                 type="button"
                 onClick={() => {
                   setSaid(null);
-                  dateInput.current?.focus();
+                  document.getElementById(`${id}-date`)?.focus();
                 }}
               >
                 Убрать срок

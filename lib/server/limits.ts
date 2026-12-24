@@ -1,7 +1,8 @@
 // Сколько встреч можно разобрать за день. Счетчики лежат в базе: у serverless-функций общей памяти нет.
 import { createHmac } from "node:crypto";
 import { isIPv6 } from "node:net";
-import type { ApiErrorCode } from "@/lib/schema";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ApiErrorCode, TranscribeErrorCode } from "@/lib/schema";
 import { returnToMemory, takeFromMemory } from "./memory-limit";
 import { errorLabel, getAdminClient, readUser } from "./supabase";
 
@@ -40,7 +41,7 @@ export async function takeAttempt(request: Request): Promise<Attempt> {
     return {
       denied: null,
       giveBack: async () => {
-        const { error } = await admin.rpc("return_summary", { p_subject: subject });
+        const { error } = await admin.rpc("return_summary", { p_subject: subject, p_total: "total" });
         if (error) console.error("[limits] попытка не возвращена", errorLabel(error));
       },
     };
@@ -49,6 +50,30 @@ export async function takeAttempt(request: Request): Promise<Attempt> {
     if (!takeFromMemory(address)) return { ...FREE, denied: "rate_limited" };
     return { denied: null, giveBack: async () => returnToMemory(address) };
   }
+}
+
+// Расшифровка дороже разбора, поэтому у нее свои счетчики, а при сбое базы она закрыта.
+export const AUDIO_LIMIT = 5;
+const AUDIO_TOTAL_LIMIT = 10;
+const AUDIO_TOTAL = "audio-total";
+
+/** Занимает одну расшифровку. null: можно. */
+export async function takeAudioAttempt(admin: SupabaseClient, userId: string): Promise<TranscribeErrorCode | null> {
+  const { data, error } = await admin.rpc("take_summary", {
+    p_subject: `audio:${userId}`,
+    p_limit: AUDIO_LIMIT,
+    p_total_limit: AUDIO_TOTAL_LIMIT,
+    p_total: AUDIO_TOTAL,
+  });
+  if (error) throw error;
+  if (data === "ok") return null;
+  return data === "total" ? "audio_service_limit" : "audio_user_limit";
+}
+
+/** Запись до ElevenLabs не дошла, денег не взяли: возвращаем и личную, и общую попытку. */
+export async function returnAudioAttempt(admin: SupabaseClient, userId: string) {
+  const { error } = await admin.rpc("return_summary", { p_subject: `audio:${userId}`, p_total: AUDIO_TOTAL });
+  if (error) console.error("[limits] расшифровка не возвращена", errorLabel(error));
 }
 
 /** Сам адрес не храним. Солью служит секретный ключ: без него хеш адреса не подобрать. */

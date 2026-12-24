@@ -54,7 +54,7 @@ test.describe('ввод', () => {
     expect(app.sent).toEqual([EXAMPLE_TEXT]);
   });
 
-  test('«Вставить пример» в пустом поле подставляет текст из задания без вопроса', async ({ app }) => {
+  test('«Попробовать на примере» в пустом поле подставляет текст из задания без вопроса', async ({ app }) => {
     await app.open();
     await app.insertExample.click();
 
@@ -91,18 +91,15 @@ test.describe('загрузка и результат', () => {
   test('вместе с текстом уходит дата встречи: сегодня или выбранная', async ({ app, page }) => {
     await page.clock.setFixedTime('2026-12-24T12:00:00');
     await app.open();
-    await app.input.fill(EXAMPLE_TEXT);
-    await expect(page.getByLabel('Дата встречи')).toHaveValue('2026-12-24');
-    await app.submit.click();
+    await expect(app.date).toContainText('24 декабря');
+    await app.summarize(EXAMPLE_TEXT);
     await expect(app.summaryHeading).toBeVisible();
 
-    await page.getByRole('button', { name: 'Разобрать другую встречу' }).click();
-    await expect(app.input).toHaveValue('');
-    await page.getByLabel('Дата встречи').fill('2026-12-21');
+    await app.setDate('21.12.2026');
+    await expect(app.date).toContainText('21 декабря');
     await app.summarize(OWN_TEXT);
-    await expect(app.summaryHeading).toBeVisible();
+    await expect.poll(() => app.sentDates).toEqual(['2026-12-24', '2026-12-21']);
     expect(app.sent).toEqual([EXAMPLE_TEXT, OWN_TEXT]);
-    expect(app.sentDates).toEqual(['2026-12-24', '2026-12-21']);
   });
 
   test('пока ждем ответ, видна загрузка и кнопка заблокирована', async ({ app, page }) => {
@@ -240,9 +237,9 @@ test('второй разбор подряд: результат снова ви
   await app.summarize(EXAMPLE_TEXT);
   await expectSeen(page.getByText(EXAMPLE_ANSWER.summary));
 
-  await page.getByRole('button', { name: 'Разобрать другую встречу' }).click();
-  await expect(app.summaryHeading).toBeHidden();
+  // Поле освободилось само: следующую встречу можно вставлять сразу, прошлый результат пока на месте.
   await expect(app.input).toHaveValue('');
+  await expectSeen(page.getByText(EXAMPLE_ANSWER.summary));
   await app.summarize(OWN_TEXT);
 
   await expectSeen(page.getByText('Поставка начнется в январе.'));
@@ -252,13 +249,11 @@ test('второй разбор подряд: результат снова ви
   await expect(page.getByText(EXAMPLE_ANSWER.summary)).toBeHidden();
 });
 
-test('текст в поле остается после перехода в «Историю» и обратно', async ({ app, page }) => {
+test('текст в поле остается после перехода в «Историю» и обратно', async ({ app }) => {
   await app.open();
   await app.input.fill(OWN_TEXT);
-  const menu = page.getByRole('navigation', { name: 'Разделы' });
-  await menu.getByRole('link', { name: 'История' }).click();
-  await expect(page.getByRole('heading', { name: 'История', level: 1 })).toBeVisible();
-  await menu.getByRole('link', { name: 'Новая встреча' }).click();
+  await app.openSection('История');
+  await app.openSection('Новая встреча');
 
   await expect(app.input).toHaveValue(OWN_TEXT);
   await app.submit.click();
@@ -266,64 +261,45 @@ test('текст в поле остается после перехода в «�
   expect(app.sent).toEqual([OWN_TEXT]);
 });
 
-for (const [name, wrong] of [
-  ['1999 года', '1999-12-31'],
-  ['пустая', ''],
-]) {
-  test(`дата встречи ${name}: понятно, что исправить, текст на месте, запрос не ушел`, async ({ app, page }) => {
-    const date = page.getByLabel('Дата встречи');
-    await app.open();
-    await app.input.fill(EXAMPLE_TEXT);
-    await date.fill(wrong);
-    await app.submit.click();
+test.describe('ушли со страницы во время обработки', () => {
+  async function leaveWhileLoading(app: SummaryPage) {
+    let respond = () => {};
+    const ready = new Promise<void>((resolve) => (respond = resolve));
+    await app.open(async (route) => {
+      await ready;
+      await route.fulfill({ json: EXAMPLE_ANSWER });
+    });
+    await app.summarize(EXAMPLE_TEXT);
+    await expect(app.loading).toBeVisible();
+    await app.openSection('История');
+    return respond;
+  }
 
-    await expect(app.alert).toHaveText('Проверьте дату встречи');
-    await expect(date).toBeFocused();
+  test('результат все равно попадет в «Историю»', async ({ app, page }) => {
+    const respond = await leaveWhileLoading(app);
+    await expect(page.getByText('Здесь появятся встречи')).toBeVisible();
+    respond();
+    await expect(page.getByText(`Готово: «${EXAMPLE_ANSWER.title}» в истории`)).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('link', { name: EXAMPLE_ANSWER.title })).toBeVisible();
+  });
+
+  test('вернулись: загрузка видна, второй запрос не уходит, результат приходит', async ({ app, page }) => {
+    const respond = await leaveWhileLoading(app);
+    await app.openSection('Новая встреча');
+    await expectSeen(app.loading.getByText('Обрабатываем текст встречи'));
     await expect(app.input).toHaveValue(EXAMPLE_TEXT);
-    expect(app.sent).toEqual([]);
+    await expect(page.getByRole('button', { name: /Сделать резюме|Обрабатываем/ })).toBeDisabled();
+    await app.input.press('Control+Enter');
 
-    // Дату можно поправить, не начиная заново.
-    await date.fill('2026-12-24');
-    await expect(app.alert).toBeHidden();
-    await app.submit.click();
-    await expect(app.summaryHeading).toBeVisible();
-    expect(app.sentDates).toEqual(['2026-12-24']);
+    respond();
+    await expectSeen(page.getByText(EXAMPLE_ANSWER.summary));
+    await expect(app.input).toHaveValue('');
+    expect(app.sent).toEqual([EXAMPLE_TEXT]);
   });
-}
-
-test('ушли со страницы во время обработки: результат все равно попадет в «Историю»', async ({ app, page }) => {
-  let respond = () => {};
-  const ready = new Promise<void>((resolve) => (respond = resolve));
-  await app.open(async (route) => {
-    await ready;
-    await route.fulfill({ json: EXAMPLE_ANSWER });
-  });
-  await app.summarize(EXAMPLE_TEXT);
-  await expect(app.loading).toBeVisible();
-  await page.getByRole('navigation', { name: 'Разделы' }).getByRole('link', { name: 'История' }).click();
-  await expect(page.getByText('Здесь появятся встречи')).toBeVisible();
-
-  respond();
-  await expect(page.getByText(`Готово: «${EXAMPLE_ANSWER.title}» в истории`)).toBeVisible();
-  await page.reload();
-  await expect(page.getByRole('link', { name: EXAMPLE_ANSWER.title })).toBeVisible();
 });
 
-test.describe('устаревший результат', () => {
-  test('пометка есть, только пока текст отличается от обработанного', async ({ app }) => {
-    await app.open();
-    await app.summarize(EXAMPLE_TEXT);
-    await expect(app.summaryHeading).toBeVisible();
-    await expect(app.outdated).toBeHidden();
-
-    await app.input.fill(`${EXAMPLE_TEXT} Вера напишет тексты.`);
-    await expect(app.outdated).toBeVisible();
-    await expect(app.summaryHeading).toBeVisible();
-
-    await app.input.fill(EXAMPLE_TEXT);
-    await expect(app.outdated).toBeHidden();
-  });
-
+test.describe('прошлый результат', () => {
   test('новый запрос убирает прошлый результат, после ошибки он не возвращается', async ({
     app,
     page,
@@ -346,7 +322,6 @@ test.describe('устаревший результат', () => {
     await expect(app.alert).toBeVisible();
     await expect(page.getByText(EXAMPLE_ANSWER.summary)).toBeHidden();
     await expect(app.task('Подготовить макет')).toBeHidden();
-    await expect(app.outdated).toBeHidden();
     await expect(app.input).toHaveValue(OWN_TEXT);
   });
 });
@@ -437,7 +412,7 @@ test.describe('ошибки', () => {
     await app.retry.click();
     await expect(app.summaryHeading).toBeVisible();
     await expect(app.alert).toBeHidden();
-    await expect(app.input).toHaveValue(EXAMPLE_TEXT);
+    await expect(app.input).toHaveValue(''); // разобран: место для следующей встречи
     expect(app.sent).toEqual([EXAMPLE_TEXT, EXAMPLE_TEXT]);
   });
 

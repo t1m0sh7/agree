@@ -14,47 +14,15 @@
   text-align: center;
   text-wrap: balance;
 }
-/* Наводка на резкость: размытая копия слова готова заранее, меняются только прозрачности */
+/* Слова по очереди проступают и поднимаются. Ни размытия, ни тени: они и давали засвет. */
 .word {
-  position: relative;
   display: inline-block;
-  animation: word-up var(--d-enter) var(--e-spring) var(--wait) backwards;
-  --wait: calc(80ms + var(--i) * var(--d-lag));
+  animation: word var(--d-enter) var(--e-spring) calc(80ms + var(--i) * var(--d-lag)) backwards;
 }
-.word > span {
-  animation: word-in var(--d-enter) var(--e-spring) var(--wait) backwards;
-}
-.word::before {
-  content: attr(data-word);
-  position: absolute;
-  left: 0;
-  top: 0;
-  color: transparent;
-  text-shadow: 0 0 14px var(--ink);
-  opacity: 0;
-  animation: word-blur var(--d-enter) linear var(--wait) backwards;
-}
-@keyframes word-up {
-  from {
-    transform: translate3d(0, 10px, 0);
-  }
-}
-@keyframes word-in {
-  from,
-  12% {
-    opacity: 0;
-  }
-}
-@keyframes word-blur {
+@keyframes word {
   from {
     opacity: 0;
-  }
-  16% {
-    opacity: 0.9;
-  }
-  70%,
-  to {
-    opacity: 0;
+    transform: translate3d(0, 14px, 0);
   }
 }
 
@@ -74,12 +42,13 @@
 .composer.is-open {
   width: 100%;
 }
-.composer:has(textarea:focus-visible)::after {
+.composer:has(textarea:focus-visible)::after,
+.composer[data-drop]::after {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  box-shadow: inset 0 0 0 2px var(--ink);
+  border: 2px solid var(--ink);
   opacity: 0.8;
   pointer-events: none;
 }
@@ -87,7 +56,7 @@
   position: absolute;
   left: 0;
   top: 0;
-  width: calc(100% - 246px);
+  width: calc(100% - 250px);
   height: 100%;
   overflow: hidden;
   border-radius: var(--r-card) var(--r-card) 0 0;
@@ -100,12 +69,12 @@
 }
 .is-open .field {
   width: 100%;
-  height: calc(100% - 53px);
+  height: calc(100% - 52px);
 }
 .field textarea {
   display: block;
   width: 100cqw;
-  padding: 17px 24px 14px;
+  padding: 17px 24px;
   border: 0;
   outline: none;
   resize: none;
@@ -120,48 +89,32 @@
   opacity: 1;
 }
 .run,
-.example,
+.attach,
 .count {
   position: absolute;
-  bottom: 7px;
+  bottom: var(--inset);
 }
 .run {
-  right: 7px;
+  right: var(--inset);
   width: 176px;
 }
 .run:disabled {
   opacity: 1;
 }
-/* Пока поле узкое, пример это одна иконка рядом с запуском */
-.example {
-  left: calc(100% - 235px);
-  width: 46px;
-  padding: 0 12px;
-  overflow: hidden;
-  justify-content: flex-start;
+/* Скрепка в узком поле стоит рядом с запуском, а в раскрытом уезжает к левому краю */
+.attach {
+  left: calc(100% - 236px);
   transition:
     left var(--move),
-    width var(--move),
     background-color var(--d-fade);
 }
-.example .i {
-  margin: 0 !important;
-}
-.example .tx {
-  opacity: 0;
-  transition: opacity var(--d-fade);
-}
-.is-open .example {
-  left: 7px;
-  width: 188px;
-}
-.is-open .example .tx {
-  opacity: 1;
+.is-open .attach {
+  left: var(--inset);
 }
 .count {
   pointer-events: none;
   right: 200px;
-  line-height: 46px;
+  line-height: 44px;
   font-size: 14px;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
@@ -183,48 +136,74 @@
   max-width: 100%;
   min-height: 60px;
   margin: 12px auto 0;
-  padding: 7px 9px 7px 26px;
+  padding: var(--inset) var(--inset) var(--inset) 24px;
   font-weight: 500;
 }
 p.strip {
-  padding-right: 26px;
+  padding-right: 24px;
+}
+.strip p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Чтение файла */
+.upload small {
+  display: block;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.upload progress {
+  flex: 1 1 140px;
+  height: 6px;
+  border: 0;
+  border-radius: var(--r-small);
+  overflow: hidden;
+  appearance: none;
+  background: var(--bar);
+}
+.upload progress::-webkit-progress-bar {
+  background: none;
+}
+.upload progress::-webkit-progress-value {
+  border-radius: var(--r-small);
+  background: var(--solid);
+  transition: width var(--d-fade);
+}
+.upload progress::-moz-progress-bar {
+  background: var(--solid);
 }
 
 .entry-note {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 10px 24px;
-  margin: 16px auto 0;
-  font-size: 14px;
-  line-height: 20px;
+  gap: 8px;
+  padding-top: 16px;
   color: var(--ink);
   --i: 1;
 }
-.entry-note p {
-  max-width: 400px;
-  text-wrap: pretty;
-}
 .entry-note strong {
-  color: var(--ink);
   font-weight: 500;
 }
-.entry-note label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: none;
-}
-.entry-note input {
+.example-link {
   height: 44px;
   padding: 0 16px;
-  border: 0;
-  border-radius: var(--r-pill);
-  background: var(--bar);
-  box-shadow: inset 0 0 0 1px var(--line);
-  color: var(--ink);
+  border-radius: var(--r-btn);
   font-size: 15px;
-  font-variant-numeric: tabular-nums;
+  text-decoration: underline;
+  text-decoration-color: var(--ink-2);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  transition: text-decoration-color var(--d-fade);
+}
+.example-link:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.example-link:hover {
+  text-decoration-color: var(--ink);
 }
 
 /* Ответ */
@@ -271,12 +250,6 @@ p.strip {
   font: 300 21px/1.45 var(--display);
   letter-spacing: -0.02em;
 }
-.outdated {
-  padding: 0 8px 14px;
-}
-.start-over {
-  margin-top: 18px;
-}
 
 @media (max-width: 767px) {
   .home {
@@ -296,7 +269,7 @@ p.strip {
   .field,
   .is-open .field {
     width: 100%;
-    height: calc(100% - 53px);
+    height: calc(100% - 52px);
   }
   .field textarea {
     padding-inline: 20px;
@@ -304,31 +277,15 @@ p.strip {
   .run {
     width: 166px;
   }
-  .example,
-  .is-open .example {
-    left: 7px;
-    width: auto;
-    padding: 0 12px;
-    font-size: 14px;
-  }
-  .example .i {
-    display: none;
-  }
-  .example .tx {
-    opacity: 1;
+  .attach,
+  .is-open .attach {
+    left: var(--inset);
   }
   .count {
     display: none;
   }
   .strip {
     padding-left: 22px;
-  }
-  .entry-note {
-    flex-direction: column;
-  }
-  .entry-note p {
-    padding: 0 14px;
-    text-align: center;
   }
   .fail {
     flex-direction: column;

@@ -24,19 +24,23 @@ export default defineConfig({
       : []),
   ],
   webServer: {
-    command: `npm run build && npm run start -- -p ${PORT}`,
+    command: 'npm run build && node e2e/serve.mjs',
     url: baseURL,
     timeout: 180_000,
     // Чужой сервер не переиспользуем: проверяем именно свежую сборку.
     reuseExistingServer: false,
     // Страховка: даже без подмены в тесте запрос не дойдет до настоящей модели.
     env: {
+      PORT: String(PORT),
+      HOSTNAME: 'localhost',
       ANTHROPIC_API_KEY: 'e2e-fake-key',
       ANTHROPIC_BASE_URL: 'http://127.0.0.1:9',
       // Пустые, а не удаленные: заданную переменную Next не берет из .env.local. Живая база не участвует.
       NEXT_PUBLIC_SUPABASE_URL: '',
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: '',
       SUPABASE_SECRET_KEY: '',
+      ELEVENLABS_API_KEY: '',
+      NEXT_PUBLIC_AUDIO_ENABLED: '',
     },
   },
 });

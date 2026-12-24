@@ -4,29 +4,19 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Composer } from "@/components/home/Composer";
 import { EntryNote } from "@/components/home/EntryNote";
 import { Failure } from "@/components/home/Failure";
+import { SourceNote } from "@/components/home/SourceNote";
 import { Title } from "@/components/home/Title";
 import { Waiting } from "@/components/home/Waiting";
-import { Fold } from "@/components/ui/Fold";
 import { MeetingView } from "@/components/meeting/MeetingView";
-import { isMeetingDay, today } from "@/lib/client/dates";
-import { leave } from "@/lib/client/motion/leave";
-import { requestSummary } from "@/lib/client/request-summary";
-import { clearDraft, draft } from "@/lib/client/store/draft";
-import { createMeeting } from "@/lib/client/store/meeting";
-import { saveMeeting } from "@/lib/client/store/meetings";
-import { notify } from "@/lib/client/store/notice";
-import type { Meeting } from "@/lib/client/store/types";
-import { MAX_TRANSCRIPT_LENGTH, type ApiErrorCode } from "@/lib/schema";
+import { Fold } from "@/components/ui/Fold";
+import { today } from "@/lib/client/dates";
+import { analysis, analyze, leaveAnalysis, resetAnalysis, save } from "@/lib/client/store/analysis";
+import { draft } from "@/lib/client/store/draft";
+import { useValue } from "@/lib/client/store/value";
+import { MAX_TRANSCRIPT_LENGTH } from "@/lib/schema";
 import { isSupabaseEnabled } from "@/lib/supabase/enabled";
+import { useSource } from "./use-source";
 import "./home.css";
-
-// Одно состояние на экран: новый запрос всегда убирает прошлый результат,
-// поэтому после сбоя старое резюме не остается рядом с ошибкой.
-type RequestState =
-  | { status: "idle" }
-  | { status: "loading" }
-  | { status: "error"; message: string; code?: ApiErrorCode }
-  | { status: "success"; meeting: Meeting; isUnsaved: boolean };
 
 const EMPTY_MESSAGE = "Вставьте текст встречи, чтобы получить резюме";
 const TOO_LONG_MESSAGE = `Текст слишком длинный. Сократите его до ${MAX_TRANSCRIPT_LENGTH.toLocaleString("ru-RU")} символов`;
@@ -34,99 +24,59 @@ const TOO_LONG_MESSAGE = `Текст слишком длинный. Сократ
 const noSubscription = () => () => {};
 
 export function Home() {
-  const [text, setText] = useState(() => draft.get().text);
+  const { text, date: chosenDate } = useValue(draft);
+  const request = useValue(analysis);
   const [showEmptyError, setShowEmptyError] = useState(false);
-  const [request, setRequest] = useState<RequestState>({ status: "idle" });
   // «Сегодня» знает только браузер: на сервере другой часовой пояс.
   const defaultDate = useSyncExternalStore(noSubscription, today, () => "");
-  const [chosenDate, setChosenDate] = useState(() => draft.get().date);
-  const [showDateError, setShowDateError] = useState(false);
   const date = chosenDate ?? defaultDate;
+  const { source, attach, cancel, insertExample } = useSource((value) => {
+    changeText(value);
+    input.current?.focus();
+  });
 
-  const inFlight = useRef(false);
   const input = useRef<HTMLTextAreaElement>(null);
-  const dateInput = useRef<HTMLInputElement>(null);
   const output = useRef<HTMLDivElement>(null);
-  const result = useRef<HTMLDivElement>(null);
-  const isOnPage = useRef(true);
 
+  const isLoading = request.status === "loading";
+  const isReading = source.status === "reading";
   const isTooLong = text.length > MAX_TRANSCRIPT_LENGTH;
   const fieldError = isTooLong ? TOO_LONG_MESSAGE : showEmptyError ? EMPTY_MESSAGE : null;
 
   // Страница видна раньше, чем подключается React. Текст, вставленный за это время,
   // есть только в самом поле: забираем его в состояние, иначе он потеряется.
   useEffect(() => {
-    if (input.current) setText(input.current.value);
-    isOnPage.current = true;
-    return () => {
-      isOnPage.current = false;
-    };
+    const typed = input.current?.value;
+    if (typed) draft.set({ ...draft.get(), text: typed });
+    return leaveAnalysis;
   }, []);
 
   function changeText(value: string) {
-    setText(value);
+    draft.set({ ...draft.get(), text: value }); // дату могли выбрать, пока читался файл
     setShowEmptyError(false);
-    draft.set({ text: value, date: chosenDate });
   }
 
-  function changeDate(value: string) {
-    setChosenDate(value);
-    setShowDateError(false);
-    draft.set({ text, date: value });
-  }
-
-  async function submit(fromButton: boolean) {
-    // ref меняется сразу, а disabled у кнопки только после рендера.
-    if (inFlight.current) return;
+  function submit(fromButton: boolean) {
+    if (isLoading || isReading) return;
+    if (source.status !== "idle") cancel();
 
     const isEmpty = text.trim() === "";
     if (isEmpty || isTooLong) {
       setShowEmptyError(isEmpty);
-      if (request.status === "error") setRequest({ status: "idle" });
+      if (request.status === "error") leaveAnalysis();
       input.current?.focus();
-      return;
-    }
-
-    if (!isMeetingDay(date)) {
-      setShowDateError(true);
-      if (request.status !== "error") setRequest({ status: "idle" }); // иначе поле с датой свернуто
-      dateInput.current?.focus();
       return;
     }
 
     // Нажатая кнопка сейчас заблокируется или исчезнет, и фокус пропал бы вместе с ней.
     if (fromButton) output.current?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
-
-    inFlight.current = true;
-    setRequest({ status: "loading" });
-    const outcome = await requestSummary(text, date);
-    inFlight.current = false;
-
-    if (!outcome.ok) {
-      if (!isOnPage.current) notify("Встречу обработать не удалось. Текст ждет вас на главной");
-      return setRequest({ status: "error", message: outcome.message, code: outcome.code });
-    }
-    await save(createMeeting(outcome.summary, text, date));
+    void analyze(text, date);
   }
 
-  /** Разбор виден сразу. Не записался: остается на экране, и его можно сохранить еще раз. */
-  async function save(meeting: Meeting) {
-    setRequest({ status: "success", meeting, isUnsaved: false });
-    const isSaved = await saveMeeting(meeting);
-    if (!isSaved) return setRequest({ status: "success", meeting, isUnsaved: true });
-    if (draft.get().text === meeting.transcript) clearDraft();
-    if (!isOnPage.current) notify(`Готово: «${meeting.title}» в истории`);
-  }
-
-  async function startOver() {
-    await leave(result.current?.children ?? []);
-    clearDraft();
-    setText("");
-    setChosenDate(null);
-    setRequest({ status: "idle" });
-    window.scrollTo(0, 0);
-    input.current?.focus({ preventScroll: true });
+  function discard() {
+    resetAnalysis();
+    input.current?.focus();
   }
 
   return (
@@ -136,14 +86,26 @@ export function Home() {
         <Composer
           text={text}
           error={fieldError}
-          isLoading={request.status === "loading"}
-          isCompact={request.status !== "idle"}
+          isLoading={isLoading}
+          isReading={isReading}
+          isCompact={isLoading || request.status === "error"}
           inputRef={input}
-          onTextChange={changeText}
+          onTextChange={(value) => {
+            if (source.status !== "idle") cancel();
+            changeText(value);
+          }}
+          onFile={attach}
           onSubmit={submit}
         />
-        <Fold open={request.status === "idle" || request.status === "error"}>
-          <EntryNote date={date} hasError={showDateError} inputRef={dateInput} onDateChange={changeDate} />
+        <SourceNote source={source} onCancel={cancel} />
+        <Fold open={!isLoading}>
+          <EntryNote
+            date={date}
+            isDateWrong={request.status === "error" && request.code === "invalid_meeting_date"}
+            onDateChange={(value) => draft.set({ ...draft.get(), date: value })}
+            isExampleOff={isReading}
+            onExample={insertExample}
+          />
         </Fold>
       </div>
 
@@ -155,28 +117,23 @@ export function Home() {
             canSignIn={isSupabaseEnabled && request.code === "guest_limit"}
           />
         ) : null}
-        <div role="status">
-          {request.status === "loading" ? <Waiting textLength={text.length} /> : null}
-        </div>
+        <div role="status">{isLoading ? <Waiting textLength={text.length} /> : null}</div>
         {request.status === "success" ? (
-          <div ref={result}>
-            {request.meeting.transcript.trim() !== text.trim() ? (
-              <p className="outdated arrive">
-                Текст в поле изменился. Этот результат относится к прошлой версии текста.
-              </p>
-            ) : null}
-            {request.isUnsaved ? (
+          <div>
+            {request.saving === "failed" ? (
               <div className="strip glass arrive" role="alert">
                 <p>Встреча не сохранена, но итоги можно скопировать</p>
-                <button type="button" className="btn main" onClick={() => save(request.meeting)}>
-                  <span className="tx">Сохранить еще раз</span>
-                </button>
+                <div className="acts">
+                  <button type="button" className="btn quiet" onClick={discard}>
+                    <span className="tx">Не сохранять</span>
+                  </button>
+                  <button type="button" className="btn main" onClick={() => save(request.meeting)}>
+                    <span className="tx">Сохранить еще раз</span>
+                  </button>
+                </div>
               </div>
             ) : null}
-            <MeetingView meeting={request.meeting} isLocked={request.isUnsaved} />
-            <button type="button" className="btn quiet start-over arrive" onClick={startOver}>
-              <span className="tx">Разобрать другую встречу</span>
-            </button>
+            <MeetingView key={request.meeting.id} meeting={request.meeting} isLocked={request.saving === "failed"} />
           </div>
         ) : null}
       </div>

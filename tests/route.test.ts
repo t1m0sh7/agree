@@ -122,6 +122,11 @@ it('символ NUL до модели не доходит: база не сох
   await expectError(await sendTranscript('\u0000'), 400, 'empty_transcript');
 });
 
+it('половинка эмодзи не уходит в модель', async () => {
+  await send('{"transcript":"Привет \\ud83d"}');
+  expect(summarize).toHaveBeenCalledWith('Привет \ufffd', null);
+});
+
 describe('длина текста', () => {
   it('100 000 символов принимает', async () => {
     expect((await sendTranscript('а'.repeat(100_000))).status).toBe(200);

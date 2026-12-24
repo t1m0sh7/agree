@@ -36,7 +36,7 @@ function History({ meetings }: { meetings: Meeting[] }) {
           ))}
         </ol>
       ) : (
-        <div className="empty glass">
+        <div className="empty glass arrive">
           <p>Здесь появятся встречи, которые вы обработаете</p>
           <Link className="btn main" href="/">
             <span className="tx">Новая встреча</span>

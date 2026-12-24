@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useRef, useState } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import { PageHead } from "@/components/meeting/PageHead";
 import { WithMeetings } from "@/components/meeting/WithMeetings";
 import { Deck } from "@/components/shell/Deck";
@@ -137,13 +137,14 @@ function Filters({ rows, filter, onChange }: FiltersProps) {
   return (
     <>
       <div className="periods" role="group" aria-label="Какие задачи показать">
-        {PERIODS.map(({ id, label }) => {
+        {PERIODS.map(({ id, label }, index) => {
           const person = id === "nobody" ? null : filter.person;
           return (
             <button
               key={id}
               type="button"
-              className="glass"
+              className="glass arrive"
+              style={{ "--i": index } as CSSProperties}
               aria-pressed={filter.period === id}
               onClick={() => onChange({ person, period: filter.period === id ? null : id })}
             >
@@ -172,7 +173,7 @@ function Filters({ rows, filter, onChange }: FiltersProps) {
 
 function Empty({ isFiltered, onReset }: { isFiltered: boolean; onReset: () => void }) {
   return (
-    <div className="empty glass">
+    <div className="empty glass arrive">
       <p>{isFiltered ? "Таких задач нет" : "Задач пока нет. Они появятся, когда вы обработаете встречу"}</p>
       {isFiltered ? (
         <button type="button" className="btn quiet" onClick={onReset}>

@@ -7,6 +7,8 @@ import { PageHead } from "@/components/meeting/PageHead";
 import { ConfirmDialog } from "@/components/tasks/ConfirmDialog";
 import { explainError, explainResponse } from "@/lib/client/auth-messages";
 import { plural } from "@/lib/client/plural";
+import { resetAnalysis } from "@/lib/client/store/analysis";
+import { clearDraft } from "@/lib/client/store/draft";
 import { notify } from "@/lib/client/store/notice";
 import { getAccessToken, loadSupabase, startSession, useSession } from "@/lib/client/store/session";
 import { isSupabaseEnabled } from "@/lib/supabase/enabled";
@@ -133,4 +135,6 @@ async function deleteAccount(): Promise<string | null> {
 async function signOut() {
   const { auth } = await loadSupabase();
   await auth.signOut({ scope: "local" }); // остальные устройства остаются в аккаунте
+  clearDraft(); // текст и разбор не должны достаться следующему человеку за этим компьютером
+  resetAnalysis();
 }

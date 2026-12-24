@@ -1,6 +1,9 @@
 // Контракт API: общий для сервера и клиента. Секретов здесь быть не должно.
 import { z } from "zod";
 
+// Иначе zod пробует собрать проверку через eval, а наша CSP его запрещает.
+z.config({ jitless: true });
+
 export const MAX_TRANSCRIPT_LENGTH = 100_000;
 
 // Пустой и слишком длинный текст роут проверяет отдельно: у них свои коды ошибок.
@@ -63,3 +66,29 @@ export type Speaker = z.infer<typeof speakerSchema>;
 export type MeetingSummary = z.infer<typeof meetingSummarySchema>;
 export type ApiErrorCode = z.infer<typeof apiErrorCodeSchema>;
 export type ApiError = z.infer<typeof apiErrorSchema>;
+
+// Расшифровка аудио: POST /api/transcribe, тело запроса это сам файл.
+export const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
+
+export const transcribeResponseSchema = z.object({
+  transcript: z.string(),
+  notice: z.string().nullable(), // что сказать человеку, если вошла не вся запись
+});
+
+export const transcribeErrorCodeSchema = z.enum([
+  "audio_disabled",
+  "unauthorized",
+  "audio_busy",
+  "audio_user_limit",
+  "audio_service_limit",
+  "audio_too_large",
+  "audio_wrong_type",
+  "audio_unreadable",
+  "audio_no_speech",
+  "audio_upload_timeout",
+  "audio_timeout",
+  "audio_failed",
+]);
+
+export type TranscribeResponse = z.infer<typeof transcribeResponseSchema>;
+export type TranscribeErrorCode = z.infer<typeof transcribeErrorCodeSchema>;

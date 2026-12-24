@@ -22,9 +22,10 @@ export function takeFromMemory(address: string): boolean {
   return true;
 }
 
-/** Возвращает личную попытку. Общий счетчик не уменьшаем, как и в базе. */
+/** Возвращает и личную, и общую попытку, как и в базе. */
 export function returnToMemory(address: string) {
   used.set(address, Math.max((used.get(address) ?? 0) - 1, 0));
+  total = Math.max(total - 1, 0);
 }
 
 export function resetMemoryLimit() {

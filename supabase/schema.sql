@@ -71,7 +71,7 @@ create table if not exists public.tasks (
 );
 create index if not exists tasks_meeting_idx on public.tasks (meeting_id);
 
--- Счетчик разборов за день. subject: 'total', 'user:<id>' или 'ip:<хеш>'.
+-- Счетчик разборов и расшифровок за день. subject: общий 'total' и 'audio-total', личный 'user:<id>', 'ip:<хеш>' и 'audio:<id>'.
 create table if not exists public.daily_usage (
   day date not null,
   subject text not null,
@@ -388,31 +388,38 @@ end $$;
 
 -- ---------- Только для сервера (SUPABASE_SECRET_KEY) ----------
 
--- Занимает один разбор. Ответ: 'ok', 'subject' (кончился личный лимит) или 'total' (общий на день).
-create or replace function public.take_summary(p_subject text, p_limit int, p_total_limit int) returns text
+-- Прежние версии с другим числом параметров: иначе остались бы две функции с одним именем.
+drop function if exists public.take_summary(text, int, int);
+drop function if exists public.return_summary(text);
+
+-- Занимает одну попытку. Ответ: 'ok', 'subject' (кончился личный лимит) или 'total' (общий на день).
+-- p_total: какой общий счетчик. У разборов 'total', у расшифровки аудио 'audio-total'.
+create or replace function public.take_summary(
+  p_subject text, p_limit int, p_total_limit int, p_total text default 'total'
+) returns text
 language plpgsql security definer set search_path = '' as $$
 declare
   v_day date := (now() at time zone 'utc')::date;
   v_total int;
 begin
   delete from public.daily_usage where day < v_day - 7; -- хеши адресов дольше недели не храним
-  insert into public.daily_usage (day, subject) values (v_day, 'total') on conflict do nothing;
-  -- Строка total заблокирована до конца функции, поэтому одновременные запросы лимит не обойдут.
-  select used into v_total from public.daily_usage where day = v_day and subject = 'total' for update;
+  insert into public.daily_usage (day, subject) values (v_day, p_total) on conflict do nothing;
+  -- Общая строка заблокирована до конца функции, поэтому одновременные запросы лимит не обойдут.
+  select used into v_total from public.daily_usage where day = v_day and subject = p_total for update;
   if v_total >= p_total_limit then return 'total'; end if;
   insert into public.daily_usage (day, subject) values (v_day, p_subject) on conflict do nothing;
   update public.daily_usage set used = used + 1
   where day = v_day and subject = p_subject and used < p_limit;
   if not found then return 'subject'; end if;
-  update public.daily_usage set used = used + 1 where day = v_day and subject = 'total';
+  update public.daily_usage set used = used + 1 where day = v_day and subject = p_total;
   return 'ok';
 end $$;
 
--- Разбор не удался: личную попытку возвращаем. Общий счетчик не трогаем, модель могла уже взять деньги.
-create or replace function public.return_summary(p_subject text) returns void
+-- Возвращает личную попытку. Общую тоже, если назван p_total: так делают, когда денег точно не взяли.
+create or replace function public.return_summary(p_subject text, p_total text default null) returns void
 language sql security definer set search_path = '' as $$
   update public.daily_usage set used = greatest(used - 1, 0)
-  where day = (now() at time zone 'utc')::date and subject = p_subject;
+  where day = (now() at time zone 'utc')::date and subject in (p_subject, p_total);
 $$;
 
 -- Владелец команды, где есть кто-то еще, не может удалить аккаунт, пока не передаст права.
@@ -432,7 +439,7 @@ revoke all on function
   public.save_meeting(jsonb, jsonb), public.share_meeting(uuid, uuid), public.create_team(text),
   public.list_team_members(uuid), public.transfer_ownership(uuid, uuid), public.remove_member(uuid, uuid),
   public.create_invite(uuid), public.get_invite(text), public.accept_invite(text),
-  public.take_summary(text, int, int), public.return_summary(text), public.must_transfer_team(uuid)
+  public.take_summary(text, int, int, text), public.return_summary(text, text), public.must_transfer_team(uuid)
 from public, anon, authenticated;
 
 -- Правила строк выполняются от имени пользователя, поэтому эти две функции ему нужны.
@@ -446,7 +453,7 @@ grant execute on function
 to authenticated;
 grant execute on function public.get_invite(text) to anon;
 grant execute on function
-  public.take_summary(text, int, int), public.return_summary(text), public.must_transfer_team(uuid)
+  public.take_summary(text, int, int, text), public.return_summary(text, text), public.must_transfer_team(uuid)
 to service_role;
 
 commit;

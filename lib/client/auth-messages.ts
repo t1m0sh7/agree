@@ -1,4 +1,5 @@
 import { z } from "zod";
+import "@/lib/schema"; // там настройка zod, она нужна до первой схемы
 
 // Коды Supabase и нашей базы превращаем в слова, по которым понятно, что делать.
 const MESSAGES: Record<string, string> = {
@@ -25,20 +26,27 @@ const MESSAGES: Record<string, string> = {
   invite_expired: "Срок приглашения истек. Попросите новую ссылку",
 };
 
-const UNKNOWN = "Не получилось. Проверьте интернет и попробуйте еще раз";
-
-export function explainError(error: unknown, unknown = UNKNOWN): string {
-  if (typeof error !== "object" || error === null) return unknown;
-  const { code, message } = error as { code?: string; message?: string };
-  return MESSAGES[code ?? ""] ?? MESSAGES[message ?? ""] ?? unknown;
+/** failed: что именно не вышло, начало фразы. Интернет поминаем, только если запрос не дошел. */
+export function explainError(error: unknown, failed = "Не получилось"): string {
+  const { name, code, status, message = "" } = (error ?? {}) as Partial<Record<"name" | "code" | "status" | "message", string>>;
+  const known = MESSAGES[code ?? ""] ?? MESSAGES[message];
+  if (known) return known;
+  // Текст ошибки в журнал не пишем: в нем бывает почта.
+  console.error("[client]", { name, code, status });
+  return NO_CONNECTION.test(message)
+    ? `${failed}: нет связи с сервером. Проверьте интернет и попробуйте еще раз`
+    : `${failed}. Попробуйте еще раз чуть позже`;
 }
+
+// Так о сбое сети сообщают Chrome, Firefox и Safari.
+const NO_CONNECTION = /failed to fetch|networkerror|load failed/i;
 
 const serverErrorSchema = z.object({ error: z.object({ message: z.string().trim().min(1) }) });
 
 /** Ответ нашего сервера: message уже написан для человека, код знать не нужно. */
 export function explainResponse(body: unknown): string {
   const parsed = serverErrorSchema.safeParse(body);
-  return parsed.success ? parsed.data.error.message : UNKNOWN;
+  return parsed.success ? parsed.data.error.message : explainError(null);
 }
 
 /** После входа возвращаем только на приглашение: чужой адрес сюда подставить нельзя. */

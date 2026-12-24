@@ -3,7 +3,7 @@ import { Fold } from "@/components/ui/Fold";
 
 const TITLE = "О чем договорились на встрече?";
 
-/** Вопрос на пустом экране: слова по очереди наводятся на резкость. Читалка получает его одной фразой. */
+/** Вопрос на пустом экране: слова проступают по очереди. Читалка получает его одной фразой. */
 export function Title({ visible }: { visible: boolean }) {
   return (
     <>
@@ -12,8 +12,8 @@ export function Title({ visible }: { visible: boolean }) {
         <p className="ask" aria-hidden="true">
           {TITLE.split(" ").map((word, index) => (
             <span key={index}>
-              <span className="word" data-word={word} style={{ "--i": index } as CSSProperties}>
-                <span>{word}</span>
+              <span className="word" style={{ "--i": index } as CSSProperties}>
+                {word}
               </span>{" "}
             </span>
           ))}

@@ -1,20 +1,20 @@
 /* Порядок: переменные, основа, стекло, кнопки, карточки, разделы.
    Меню и фон: components/shell/shell.css. Главная: components/home/home.css. */
-:root {
+/* Бутылочное стекло, палитра по умолчанию */
+:root,
+[data-theme="a"] {
   color-scheme: dark;
-  /* Бутылочное стекло и свет из окна переговорной */
   --bg-0: #1b3d33;
   --bg-1: #0a1c17;
   --beam: #f0d6a6;
-  --beam-o: 0.42;
+  --beam-o: 0.39;
   --ink: #f5f0e3;
   --ink-2: #d3dacc;
-  --glass-menu: rgba(13, 34, 28, 0.78);
+  --glass-menu: rgba(13, 34, 28, 0.64);
   --glass: rgba(15, 38, 31, 0.57);
   --sheen: rgba(255, 246, 220, 0.03);
   --edge-hi: rgba(255, 244, 214, 0.24);
   --edge-lo: rgba(255, 244, 214, 0.12);
-  --edge-menu: rgba(255, 244, 214, 0.09);
   --drop: 0 24px 44px -26px rgba(0, 8, 5, 0.75);
   --solid: #ead3a7;
   --on-solid: #15291f;
@@ -23,10 +23,60 @@
   --line: rgba(245, 240, 227, 0.14);
   --glow: rgba(245, 236, 210, 0.2);
   --veil: rgba(4, 14, 11, 0.55);
-  /* Карточки одного радиуса, пилюли и круги полностью круглые */
-  --r-card: 30px;
-  --r-pill: 99px;
-  --r-check: 8px;
+}
+/* Кость и графит */
+[data-theme="b"] {
+  color-scheme: light;
+  --bg-0: #d3d3ca;
+  --bg-1: #bfc0b7;
+  --beam: #fffef8;
+  --beam-o: 0.92;
+  --ink: #191a19;
+  --ink-2: #454740;
+  --glass-menu: rgba(222, 222, 214, 0.62);
+  --glass: rgba(240, 240, 234, 0.46);
+  --sheen: rgba(255, 255, 255, 0.1);
+  --edge-hi: rgba(255, 255, 255, 0.72);
+  --edge-lo: rgba(255, 255, 255, 0.46);
+  --drop: 0 22px 40px -26px rgba(35, 36, 30, 0.42);
+  --solid: #1d1e1d;
+  --on-solid: #f5f5f0;
+  --on-solid-2: #bdbeb6;
+  --bar: rgba(25, 26, 25, 0.1);
+  --line: rgba(25, 26, 25, 0.13);
+  --glow: rgba(255, 255, 255, 0.55);
+  --veil: rgba(40, 41, 36, 0.35);
+}
+/* Пасмурный залив */
+[data-theme="c"] {
+  color-scheme: light;
+  --bg-0: #8fa9b2;
+  --bg-1: #7c99a3;
+  --beam: #f7ecd6;
+  --beam-o: 0.7;
+  --ink: #08202a;
+  --ink-2: #142f3a;
+  --glass-menu: rgba(176, 196, 202, 0.62);
+  --glass: rgba(204, 219, 222, 0.42);
+  --sheen: rgba(255, 255, 255, 0.06);
+  --edge-hi: rgba(255, 253, 246, 0.5);
+  --edge-lo: rgba(255, 255, 255, 0.3);
+  --drop: 0 24px 44px -26px rgba(8, 36, 48, 0.6);
+  --solid: #0f313d;
+  --on-solid: #f4f1e8;
+  --on-solid-2: #b5c8cd;
+  --bar: rgba(8, 42, 54, 0.13);
+  --line: rgba(8, 32, 42, 0.17);
+  --glow: rgba(255, 253, 246, 0.4);
+  --veil: rgba(12, 42, 54, 0.4);
+}
+
+:root {
+  /* Одна форма на весь интерфейс. Внутренний радиус = внешний минус отступ --inset. */
+  --r-card: 24px; /* стекло: поле, карточки, меню, окна */
+  --r-btn: 16px; /* все, что нажимают */
+  --r-small: 8px; /* галочка, чип, подсказка */
+  --inset: 8px; /* от края стекла до кнопки, рамка 1px внутри него */
   /* Движение */
   --d-press: 90ms;
   --d-exit: 190ms;
@@ -75,6 +125,7 @@
 *::before,
 *::after {
   box-sizing: border-box;
+  corner-shape: superellipse(1.5); /* гладкие углы, где браузер умеет, у всех одинаковые */
 }
 html {
   background: var(--bg-1);
@@ -160,33 +211,16 @@ html::-webkit-scrollbar {
   -webkit-backdrop-filter: blur(16px) saturate(1.25);
   backdrop-filter: blur(16px) saturate(1.25);
   box-shadow: var(--drop);
-  border-radius: var(--r, var(--r-card));
+  border-radius: var(--r-card);
 }
-/* Гладкие углы, где браузер умеет. Пилюли остаются обычным кругом: --k:1 */
-.glass,
-.glass::before,
-.solid {
-  corner-shape: superellipse(var(--k, 1.5));
-}
+/* Кромка это обычная рамка: браузер сглаживает ее сам на любом масштабе. Справа сверху, откуда свет, она ярче. */
 .glass::before {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(
-    215deg,
-    var(--edge-hi),
-    var(--edge-lo) 32%,
-    var(--edge-lo) 72%,
-    var(--edge-hi) 130%
-  );
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box exclude,
-    linear-gradient(#000 0 0);
-  mask:
-    linear-gradient(#000 0 0) content-box exclude,
-    linear-gradient(#000 0 0);
+  border: 1px solid;
+  border-color: var(--edge-hi) var(--edge-hi) var(--edge-lo) var(--edge-lo);
   pointer-events: none;
 }
 
@@ -210,22 +244,19 @@ html::-webkit-scrollbar {
 }
 
 /* Кнопки */
-/* Высота = строка + два отступа. Иконка концентрична торцу: до края ей столько же, сколько сверху и снизу.
-   Тексту у круглого торца добавлено r*(1 - pi/4): столько места срезает дуга, без добавки край кажется теснее. */
+/* Иконка у края стоит от него так же, как сверху и снизу */
 .btn {
-  --py: 12px;
-  --px: 17px;
-  --pill: calc(var(--py) + 0.5lh);
-  --edge: calc(var(--pill) * (1 - pi/4));
-  --gap: max(8px, calc(var(--px) - (1lh - 1cap) / 2 - 2px));
+  --py: 11px;
+  --px: 18px;
+  --gap: 9px;
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--gap);
-  height: 46px;
+  height: 44px;
   padding: 0 var(--px);
-  border-radius: var(--r-pill);
+  border-radius: var(--r-btn);
   white-space: nowrap;
   font-weight: 500;
   font-size: 15px;
@@ -243,12 +274,6 @@ html::-webkit-scrollbar {
 .btn .ring:first-child {
   margin-inline-start: calc(var(--py) - var(--px));
 }
-.btn .tx:first-child {
-  margin-inline-start: var(--edge);
-}
-.btn .tx:last-child {
-  margin-inline-end: var(--edge);
-}
 .btn:active,
 .btn.down {
   transform: scale(0.965);
@@ -260,11 +285,11 @@ html::-webkit-scrollbar {
 .btn.main {
   background: var(--solid);
   color: var(--on-solid);
-  --px: 20px;
+  --px: 24px;
 }
 .btn.round {
-  width: 46px;
-  padding: 0 12px;
+  width: 44px;
+  padding: 0 11px;
 }
 .btn.round .i {
   margin: 0;
@@ -308,6 +333,7 @@ html::-webkit-scrollbar {
   height: 14px;
   margin: 2px;
   border-radius: 50%;
+  corner-shape: round;
   border: 2px solid currentColor;
   border-right-color: transparent;
   animation: spin 0.8s linear infinite;
@@ -322,7 +348,7 @@ html::-webkit-scrollbar {
   }
 }
 
-/* Пилюля фильтра: копия списка в обратных цветах, видимая через окно clip-path.
+/* Подсветка фильтра: копия списка в обратных цветах, видимая через окно clip-path.
    Края едут с разной скоростью, поэтому окно сначала вытягивается, потом собирается. */
 @property --p0 {
   syntax: "<length>";
@@ -342,8 +368,9 @@ html::-webkit-scrollbar {
   --lead: var(--d-lead) var(--e-arrive);
   --tail: var(--d-tail) var(--e-move) var(--d-lag);
 }
+/* Окно всегда скруглено дугой: 13px на глаз совпадают с гладким углом 16px */
 .pill {
-  clip-path: inset(0 var(--p1) 0 var(--p0) round 99px);
+  clip-path: inset(0 var(--p1) 0 var(--p0) round 13px);
   transition:
     --p0 var(--lead),
     --p1 var(--tail);
@@ -406,6 +433,7 @@ html::-webkit-scrollbar {
 }
 .acts {
   display: flex;
+  gap: var(--inset);
 }
 .tasks {
   display: grid;
@@ -476,8 +504,8 @@ html::-webkit-scrollbar {
   text-align: center;
   font-size: 14px;
   line-height: 20px;
-  padding: 4.5px calc(10px + 14px * (1 - pi/4)) 3.5px;
-  border-radius: var(--r-pill);
+  padding: 4.5px 11px 3.5px;
+  border-radius: var(--r-small);
   white-space: nowrap;
   box-shadow: inset 0 0 0 1px var(--line);
   background: var(--bar);
@@ -491,7 +519,7 @@ html::-webkit-scrollbar {
   color: var(--ink-2);
   text-align: left;
   position: relative;
-  border-radius: var(--r-check);
+  border-radius: var(--r-small);
   transition: color var(--d-fade);
 }
 button.from::after {
@@ -551,12 +579,12 @@ button.from:hover,
   height: 44px;
   display: grid;
   place-items: center;
-  border-radius: 50%;
+  border-radius: var(--r-btn);
 }
 .tick i {
   width: 24px;
   height: 24px;
-  border-radius: var(--r-check);
+  border-radius: var(--r-small);
   box-shadow: inset 0 0 0 1.5px var(--ink-2);
   display: grid;
   place-items: center;
@@ -592,7 +620,7 @@ button.from:hover,
   overflow: hidden;
   width: var(--w, 100%);
   height: var(--h, 0.68em);
-  border-radius: var(--r-pill);
+  border-radius: var(--r-small);
   background: var(--bar);
 }
 .b::after {
@@ -608,20 +636,6 @@ button.from:hover,
   to {
     transform: translate3d(calc(1300px - var(--x, 0px)), 0, 0);
   }
-}
-
-.fail {
-  padding: 30px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  margin-top: 14px;
-}
-.fail p {
-  font: 300 21px/1.45 var(--display);
-  letter-spacing: -0.02em;
-  max-width: 26em;
 }
 
 /* Разделы */
@@ -676,17 +690,15 @@ button.from:hover,
   gap: 9px;
 }
 .chips-w {
-  --r: var(--r-pill);
-  --k: 1;
   width: fit-content;
   max-width: 100%;
-  padding: 5px;
+  padding: var(--inset);
   margin-bottom: 16px;
 }
 .chips-s {
   overflow-x: auto;
   scrollbar-width: none;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-btn);
 }
 .chips {
   position: relative;
@@ -695,11 +707,11 @@ button.from:hover,
 }
 .chips button {
   height: 44px;
-  padding: 0 calc(13px + 22px * (1 - pi/4));
+  padding: 0 18px;
   font-size: 15px;
   line-height: 22px;
   color: var(--ink-2);
-  border-radius: var(--r-pill);
+  border-radius: var(--r-btn);
   flex: none;
 }
 .chips > button:focus-visible {
@@ -709,7 +721,7 @@ button.from:hover,
   display: flex;
 }
 
-/* Корзина и выделение. Метка выделения круглая, чтобы не путать с квадратной галочкой «сделано». */
+/* Корзина и выделение. Метка выделения встает на место галочки «сделано». */
 .head .acts {
   padding-bottom: 2px;
 }
@@ -736,15 +748,15 @@ button.from:hover,
   margin-top: -22px;
   display: grid;
   place-items: center;
-  border-radius: 50%;
+  border-radius: var(--r-btn);
   opacity: 0;
   scale: 0.6;
   visibility: hidden;
 }
 .pick i {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-small);
   display: grid;
   place-items: center;
   box-shadow: inset 0 0 0 1.5px var(--ink-2);
@@ -785,7 +797,6 @@ button.from:hover,
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  corner-shape: superellipse(var(--k, 1.5));
   box-shadow: inset 0 0 0 2px var(--solid);
   background: color-mix(in srgb, var(--solid) 9%, transparent);
   opacity: 0;
@@ -828,11 +839,9 @@ button.from:hover,
   font-variant-numeric: tabular-nums;
 }
 .toast:has(button) {
-  padding-right: 4px;
+  padding-right: var(--inset);
 }
 .toast {
-  --r: var(--r-pill);
-  --k: 1;
   position: fixed;
   z-index: 19;
   left: 50%;
@@ -841,7 +850,7 @@ button.from:hover,
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 54px;
+  height: 60px;
   padding: 0 24px;
   background: var(--glass-menu);
   white-space: nowrap;
@@ -870,7 +879,7 @@ button.from:hover,
 .sure .acts {
   display: flex;
   justify-content: flex-end;
-  gap: 12px;
+  gap: var(--inset);
   margin: 24px -8px 0 0;
 }
 .sure::backdrop {
@@ -879,10 +888,6 @@ button.from:hover,
   transition: opacity var(--d-fade);
 }
 
-.glass-pill {
-  --r: var(--r-pill);
-  --k: 1;
-}
 /* Приход: снизу, по одной. Номер в очереди задает --i */
 .arrive {
   animation: arrive var(--d-enter) var(--e-spring) calc(min(var(--i, 0), 8) * var(--d-lag) + 20ms)
@@ -894,8 +899,28 @@ button.from:hover,
     transform: translate3d(0, 34px, 0);
   }
 }
-.fold[data-moving] {
-  overflow: hidden;
+/* Раскрытие на месте: ряд сетки растет от 0fr до 1fr. Высоту содержимого считает браузер. */
+.fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--d-move) var(--e-spring),
+    opacity var(--d-fade),
+    visibility 0s var(--d-move);
+}
+.fold[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.fold > div {
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+  overflow-clip-margin: 16px; /* рамка фокуса не режется */
 }
 
 @media (max-width: 1000px) {

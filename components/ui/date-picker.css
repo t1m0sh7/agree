@@ -1,0 +1,149 @@
+/* Стоит прямо на стене, поэтому подложка в цвет стекла: на светлой полосе текст остается читаемым */
+.date-button {
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.date-button:hover,
+.date-button:has(+ .calendar:popover-open) {
+  background: color-mix(in srgb, var(--glass), var(--ink) 9%);
+}
+.date-button b {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.date-button span {
+  font-weight: 400;
+}
+.date-button[data-invalid] {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+/* Открытие и закрытие: тот же путь в обе стороны, поэтому его можно развернуть с середины */
+.calendar {
+  position: absolute;
+  inset: auto;
+  width: 324px;
+  max-height: calc(100svh - 16px);
+  margin: 0;
+  padding: 8px;
+  border: 0;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  color: var(--ink);
+  /* почти непрозрачный: под панелью бывают меню и кнопки формы, числа не должны с ними спорить */
+  background: linear-gradient(var(--glass), var(--glass)), color-mix(in srgb, var(--bg-1) 95%, transparent);
+  opacity: 0;
+  transform: translate(-50%, -10px) scale(0.96);
+  transition:
+    opacity var(--d-fade),
+    transform var(--d-tail) var(--e-arrive),
+    display var(--d-tail) allow-discrete,
+    overlay var(--d-tail) allow-discrete;
+}
+.calendar:popover-open {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+@starting-style {
+  .calendar:popover-open {
+    opacity: 0;
+    transform: translate(-50%, -10px) scale(0.96);
+  }
+}
+.calendar-top {
+  display: flex;
+  gap: 4px;
+}
+.calendar-input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--r-btn);
+  background: var(--bar);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.calendar-input::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+.calendar-input:focus-visible {
+  outline-offset: -2px;
+}
+.calendar-input[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.calendar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 4px 0;
+}
+.calendar-head p {
+  font: 500 16px/24px var(--display);
+  letter-spacing: -0.015em;
+}
+.calendar table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  overflow: hidden;
+}
+.calendar th {
+  text-align: center;
+  height: 24px;
+  padding: 0;
+  font-size: 13px;
+  line-height: 24px;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.calendar td {
+  padding: 0;
+}
+.calendar td button {
+  display: block;
+  width: 100%;
+  height: var(--cell, 40px);
+  border-radius: var(--r-btn);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  transition: background-color var(--d-fade);
+}
+.calendar td button:hover {
+  background: var(--bar);
+}
+.calendar td button:focus-visible {
+  outline-offset: -2px;
+}
+.calendar td [data-other] {
+  color: var(--ink-2);
+}
+.calendar td [aria-current="date"] {
+  box-shadow: inset 0 0 0 1.5px var(--ink-2);
+}
+.calendar td[aria-selected="true"] button {
+  background: var(--solid);
+  color: var(--on-solid);
+  font-weight: 500;
+  box-shadow: none;
+}
+.calendar button:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+/* Новый месяц приезжает с той стороны, куда листают */
+.calendar tbody {
+  animation: month var(--d-tail) var(--e-arrive);
+}
+.calendar tbody[data-direction="-1"] {
+  --from: -18px;
+}
+@keyframes month {
+  from {
+    opacity: 0;
+    transform: translateX(var(--from, 18px));
+  }
+}

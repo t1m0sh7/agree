@@ -57,7 +57,7 @@ function Trash({ meetings }: { meetings: Meeting[] }) {
         ))}
       </ol>
       {rows.length === 0 ? (
-        <div className="empty glass">
+        <div className="empty glass arrive">
           <p>Корзина пуста. Удаленные задачи будут ждать здесь, пока вы не решите, что с ними делать</p>
         </div>
       ) : null}

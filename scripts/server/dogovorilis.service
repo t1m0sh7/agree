@@ -1,0 +1,39 @@
+# Служба приложения. Как поставить: docs/deploy.md, «Первая настройка сервера».
+[Unit]
+Description=Dogovorilis (Next.js)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=dogovorilis
+Group=dogovorilis
+WorkingDirectory=/opt/dogovorilis/current
+# Файл читает systemd от root, самому приложению он недоступен.
+EnvironmentFile=/opt/dogovorilis/.env
+# Снаружи порт закрыт, приложение отвечает только nginx.
+Environment=NODE_ENV=production HOSTNAME=127.0.0.1 PORT=3320 NEXT_TELEMETRY_DISABLED=1
+ExecStart=/usr/bin/node --max-old-space-size=256 server.js
+Restart=always
+RestartSec=3
+# Начатая расшифровка (до 360 с) может закончиться при перезапуске: она уже оплачена.
+TimeoutStopSec=380
+# Файл до 25 МБ лежит в памяти, пока идет расшифровка. Запас на то, что она освобождается не сразу.
+MemoryMax=600M
+
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=true
+LockPersonality=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
