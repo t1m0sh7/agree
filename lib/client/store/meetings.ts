@@ -1,0 +1,158 @@
+// Список встреч для всех страниц. Изменение видно сразу, запись идет следом.
+// Не записалось: изменение снимается, а пользователь видит, что случилось.
+import { useEffect } from "react";
+import {
+  addingTask,
+  deletingTasks,
+  removingMeeting,
+  saving,
+  sharing,
+  updatingTask,
+  type Change,
+} from "./changes";
+import { createLocalStore, NotPersistedError } from "./local";
+import { notify } from "./notice";
+import { loadSupabase, session, startSession } from "./session";
+import type { Meeting, MeetingStore, StoredTask } from "./types";
+import { createValue, useValue } from "./value";
+
+type State = { status: "loading" | "ready" | "failed"; meetings: Meeting[] };
+
+const FAILED_MESSAGE = "Не удалось сохранить. Проверьте интернет и попробуйте еще раз";
+const NOT_PERSISTED_MESSAGE =
+  "Браузер не дает сохранить данные: они останутся здесь, пока открыта вкладка";
+
+const localStore = createLocalStore();
+const state = createValue<State>({ status: "loading", meetings: [] });
+
+let store: MeetingStore = localStore;
+let saved: Meeting[] = []; // что точно лежит в хранилище
+let waiting: Change[] = []; // что уже показано, но еще записывается
+let queue: Promise<unknown> = Promise.resolve(); // записи идут строго по очереди
+
+function show(status: State["status"] = state.get().status) {
+  state.set({ status, meetings: waiting.reduce((meetings, change) => change(meetings), saved) });
+}
+
+function inQueue<T>(job: () => Promise<T>): Promise<T> {
+  const result = queue.then(job);
+  queue = result.catch(() => {});
+  return result;
+}
+
+/** true: записано. Об ошибке сообщает сама. */
+function change(apply: Change, write: (store: MeetingStore) => Promise<void>): Promise<boolean> {
+  start();
+  waiting = [...waiting, apply];
+  show();
+  return inQueue(async () => {
+    let ok = true;
+    try {
+      await write(store);
+    } catch (error) {
+      ok = error instanceof NotPersistedError; // изменение живо, но только в этой вкладке
+      notify(ok ? NOT_PERSISTED_MESSAGE : FAILED_MESSAGE);
+    }
+    if (ok) saved = apply(saved);
+    waiting = waiting.filter((item) => item !== apply);
+    show();
+    return ok;
+  });
+}
+
+export const saveMeeting = (meeting: Meeting) =>
+  change(saving(meeting), (to) => to.save(meeting));
+export const updateTask = (meetingId: string, task: StoredTask) =>
+  change(updatingTask(meetingId, task), (to) => to.updateTask(meetingId, task));
+export const addTask = (meetingId: string, task: StoredTask) =>
+  change(addingTask(meetingId, task), (to) => to.addTask(meetingId, task));
+export const deleteTasks = (ids: string[]) =>
+  change(deletingTasks(ids), (to) => to.deleteTasks(ids));
+export const removeMeeting = (id: string) =>
+  change(removingMeeting(id), (to) => to.removeMeeting(id));
+export const shareWithTeam = (id: string, teamId: string | null) =>
+  change(sharing(id, teamId), (to) => to.shareWithTeam(id, teamId));
+
+/** Читает список заново: первый вход, «Повторить», возвращение на вкладку. */
+export function reloadMeetings(): Promise<void> {
+  start();
+  return inQueue(async () => {
+    try {
+      saved = newestFirst(await store.list());
+      show("ready");
+    } catch {
+      // Уже показанный список не убираем из-за одного неудачного обновления.
+      if (state.get().status !== "ready") show("failed");
+    }
+  });
+}
+
+const newestFirst = (meetings: Meeting[]) =>
+  meetings.toSorted((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+
+let started = false;
+
+function start() {
+  if (started) return;
+  started = true;
+  // Пока не ясно, кто вошел, записи ждут в очереди: иначе встреча попала бы не в то хранилище.
+  void inQueue(async () => {
+    await startSession();
+    session.subscribe(switchStore);
+    await openStore();
+  });
+  void reloadMeetings();
+  addEventListener("storage", () => void reloadMeetings()); // правка в соседней вкладке
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && store !== localStore) void reloadMeetings(); // правка коллеги
+  });
+}
+
+/** Вошли или вышли: чужой список сразу убираем с экрана. */
+function switchStore() {
+  state.set({ status: "loading", meetings: [] });
+  void inQueue(openStore);
+  void reloadMeetings();
+}
+
+async function openStore() {
+  saved = [];
+  store = localStore;
+  await countGuestMeetings();
+  if (session.get().status !== "user") return;
+  try {
+    const [client, { createSupabaseStore }] = await Promise.all([
+      loadSupabase(),
+      import("@/lib/supabase/store"),
+    ]);
+    store = createSupabaseStore(client);
+  } catch {
+    notify("Не удалось открыть аккаунт. Обновите страницу"); // встречи пока копятся в браузере
+  }
+}
+
+/** Список прямо сейчас, для обработчиков событий. На экране нужен useMeetings. */
+export const peekMeetings = () => state.get().meetings;
+
+export function useMeetings() {
+  useEffect(start, []);
+  return useValue(state);
+}
+
+/** Сколько встреч человек сделал до входа. Они ждут в браузере, у гостя здесь 0. */
+export const guestCount = createValue(0);
+
+async function countGuestMeetings() {
+  guestCount.set(session.get().status === "user" ? (await localStore.list()).length : 0);
+}
+
+/** Переносит их в аккаунт. Из браузера убирает только то, что записалось. */
+export async function moveGuestMeetings(): Promise<boolean> {
+  if (store === localStore) return false;
+  for (const meeting of await localStore.list()) {
+    if (!(await saveMeeting(meeting))) return false;
+    await localStore.removeMeeting(meeting.id).catch(() => {});
+    await countGuestMeetings();
+  }
+  return true;
+}

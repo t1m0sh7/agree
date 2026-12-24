@@ -1,11 +1,13 @@
 import { LlmError } from "@/lib/llm/errors";
 import { summarizeMeeting } from "@/lib/llm/summarize";
 import { MAX_TRANSCRIPT_LENGTH, summarizeRequestSchema, type ApiError, type ApiErrorCode } from "@/lib/schema";
+import { GUEST_LIMIT, takeAttempt, USER_LIMIT } from "@/lib/server/limits";
 
-export const maxDuration = 60;
+// Час разговора модель разбирает до минуты. Порядок пределов: модель 110 с, функция 120 с, клиент 120 с.
+export const maxDuration = 120;
 
-// С запасом: 30 000 символов в JSON занимают не больше 180 КБ.
-const MAX_BODY_BYTES = 256 * 1024;
+// 100 000 символов: русский текст в UTF-8 это 200 КБ, а если каждый символ записан как \uXXXX, 600 КБ.
+const MAX_BODY_BYTES = 640 * 1024;
 
 const ERRORS: Record<ApiErrorCode, { status: number; message: string }> = {
   invalid_request: { status: 400, message: "Не удалось прочитать запрос. Обновите страницу и попробуйте еще раз" },
@@ -15,6 +17,12 @@ const ERRORS: Record<ApiErrorCode, { status: number; message: string }> = {
     message: `Текст слишком длинный. Сократите его до ${MAX_TRANSCRIPT_LENGTH.toLocaleString("ru-RU")} символов`,
   },
   rate_limited: { status: 429, message: "Сейчас слишком много запросов. Подождите несколько минут и попробуйте еще раз" },
+  guest_limit: {
+    status: 429,
+    message: `Без входа можно разобрать ${GUEST_LIMIT} встречи в день. Войдите, чтобы разбирать до ${USER_LIMIT}`,
+  },
+  user_limit: { status: 429, message: `На сегодня все: можно разобрать ${USER_LIMIT} встреч в день. Возвращайтесь завтра` },
+  service_limit: { status: 429, message: "На сегодня сервис исчерпал общий лимит разборов. Попробуйте завтра" },
   llm_failed: { status: 502, message: "Не получилось обработать текст. Попробуйте еще раз" },
   llm_timeout: { status: 504, message: "Обработка заняла слишком много времени. Попробуйте еще раз" },
   internal: { status: 500, message: "На сервере что-то пошло не так. Попробуйте еще раз позже" },
@@ -28,15 +36,19 @@ export async function POST(request: Request): Promise<Response> {
   const body = summarizeRequestSchema.safeParse(await request.json().catch(() => null));
   if (!body.success) return errorResponse("invalid_request");
 
-  const { transcript } = body.data;
+  const { transcript, meetingDate = null } = body.data;
   if (!transcript.trim()) return errorResponse("empty_transcript");
   if (transcript.length > MAX_TRANSCRIPT_LENGTH) return errorResponse("transcript_too_long");
 
+  const attempt = await takeAttempt(request);
+  if (attempt.denied) return errorResponse(attempt.denied);
+
   try {
-    return Response.json(await summarizeMeeting(transcript));
+    return Response.json(await summarizeMeeting(transcript, meetingDate));
   } catch (error) {
     const code = error instanceof LlmError ? error.code : "internal";
     logFailure(code, error);
+    await attempt.giveBack();
     return errorResponse(code);
   }
 }

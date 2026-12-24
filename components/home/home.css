@@ -1,0 +1,331 @@
+/* Пустой экран: вопрос и поле по центру. После запуска все поднимается, место отдано результату. */
+.home {
+  padding-top: max(16px, calc(50svh - 300px));
+  transition: padding-top var(--d-move) var(--e-spring);
+}
+.home:not([data-status="idle"]) {
+  padding-top: 16px;
+}
+
+.ask {
+  padding-bottom: 38px;
+  font: 300 clamp(32px, 5.2vw, 54px)/1.12 var(--display);
+  letter-spacing: -0.045em;
+  text-align: center;
+  text-wrap: balance;
+}
+/* Наводка на резкость: размытая копия слова готова заранее, меняются только прозрачности */
+.word {
+  position: relative;
+  display: inline-block;
+  animation: word-up var(--d-enter) var(--e-spring) var(--wait) backwards;
+  --wait: calc(80ms + var(--i) * var(--d-lag));
+}
+.word > span {
+  animation: word-in var(--d-enter) var(--e-spring) var(--wait) backwards;
+}
+.word::before {
+  content: attr(data-word);
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: transparent;
+  text-shadow: 0 0 14px var(--ink);
+  opacity: 0;
+  animation: word-blur var(--d-enter) linear var(--wait) backwards;
+}
+@keyframes word-up {
+  from {
+    transform: translate3d(0, 10px, 0);
+  }
+}
+@keyframes word-in {
+  from,
+  12% {
+    opacity: 0;
+  }
+}
+@keyframes word-blur {
+  from {
+    opacity: 0;
+  }
+  16% {
+    opacity: 0.9;
+  }
+  70%,
+  to {
+    opacity: 0;
+  }
+}
+
+/* Поле. Ширина и место кнопок одинаково считаются от размера контейнера, поэтому все едет вместе. */
+.entry {
+  container-type: inline-size;
+}
+.composer {
+  --move: var(--d-move) var(--e-spring);
+  width: min(660px, 100%);
+  height: 60px;
+  margin: 0 auto;
+  transition:
+    width var(--move),
+    height var(--move);
+}
+.composer.is-open {
+  width: 100%;
+}
+.composer:has(textarea:focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--ink);
+  opacity: 0.8;
+  pointer-events: none;
+}
+.field {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(100% - 246px);
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--r-card) var(--r-card) 0 0;
+  transition:
+    width var(--move),
+    height var(--move);
+  /* текст уходит под кнопки плавно, а не режется посреди строки */
+  -webkit-mask: linear-gradient(#000 calc(100% - 16px), transparent);
+  mask: linear-gradient(#000 calc(100% - 16px), transparent);
+}
+.is-open .field {
+  width: 100%;
+  height: calc(100% - 53px);
+}
+.field textarea {
+  display: block;
+  width: 100cqw;
+  padding: 17px 24px 14px;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: none;
+  font-size: 17px;
+  line-height: 26px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-2) transparent;
+}
+.field textarea::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+.run,
+.example,
+.count {
+  position: absolute;
+  bottom: 7px;
+}
+.run {
+  right: 7px;
+  width: 176px;
+}
+.run:disabled {
+  opacity: 1;
+}
+/* Пока поле узкое, пример это одна иконка рядом с запуском */
+.example {
+  left: calc(100% - 235px);
+  width: 46px;
+  padding: 0 12px;
+  overflow: hidden;
+  justify-content: flex-start;
+  transition:
+    left var(--move),
+    width var(--move),
+    background-color var(--d-fade);
+}
+.example .i {
+  margin: 0 !important;
+}
+.example .tx {
+  opacity: 0;
+  transition: opacity var(--d-fade);
+}
+.is-open .example {
+  left: 7px;
+  width: 188px;
+}
+.is-open .example .tx {
+  opacity: 1;
+}
+.count {
+  pointer-events: none;
+  right: 200px;
+  line-height: 46px;
+  font-size: 14px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity var(--d-fade);
+}
+.is-open .count {
+  opacity: 1;
+}
+
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 60px;
+  margin: 12px auto 0;
+  padding: 7px 9px 7px 26px;
+  font-weight: 500;
+}
+p.strip {
+  padding-right: 26px;
+}
+
+.entry-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 24px;
+  margin: 16px auto 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink);
+  --i: 1;
+}
+.entry-note p {
+  max-width: 400px;
+  text-wrap: pretty;
+}
+.entry-note label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+.entry-note input {
+  height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--bar);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ответ */
+.output {
+  outline: none;
+  padding-top: 18px;
+}
+.output > div:empty {
+  display: none;
+}
+.waiting {
+  display: grid;
+  gap: 14px;
+}
+.waiting .summary p + p {
+  margin-top: 4px;
+  color: var(--ink-2);
+}
+.bones {
+  display: grid;
+  gap: 18px;
+  padding: 24px 0 6px;
+}
+.task-bone {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 84px;
+  padding: 14px 18px 14px 28px;
+}
+.fail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 30px;
+}
+.fail p {
+  max-width: 26em;
+  font: 300 21px/1.45 var(--display);
+  letter-spacing: -0.02em;
+}
+.outdated {
+  padding: 0 8px 14px;
+}
+.start-over {
+  margin-top: 18px;
+}
+
+@media (max-width: 767px) {
+  .home {
+    padding-top: max(8px, calc(50svh - 340px));
+  }
+  .home:not([data-status="idle"]) {
+    padding-top: 4px;
+  }
+  .ask {
+    padding-bottom: 26px;
+  }
+  /* На телефоне кнопки сразу стоят своим рядом под текстом */
+  .composer {
+    width: 100%;
+    height: 110px;
+  }
+  .field,
+  .is-open .field {
+    width: 100%;
+    height: calc(100% - 53px);
+  }
+  .field textarea {
+    padding-inline: 20px;
+  }
+  .run {
+    width: 166px;
+  }
+  .example,
+  .is-open .example {
+    left: 7px;
+    width: auto;
+    padding: 0 12px;
+    font-size: 14px;
+  }
+  .example .i {
+    display: none;
+  }
+  .example .tx {
+    opacity: 1;
+  }
+  .count {
+    display: none;
+  }
+  .strip {
+    padding-left: 22px;
+  }
+  .entry-note {
+    flex-direction: column;
+  }
+  .entry-note p {
+    padding: 0 14px;
+    text-align: center;
+  }
+  .fail {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 24px;
+  }
+}

@@ -2,14 +2,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST } from '@/app/api/summarize/route';
 import { LlmError } from '@/lib/llm/errors';
 import { summarizeMeeting } from '@/lib/llm/summarize';
+import { takeAttempt } from '@/lib/server/limits';
 
 vi.mock('@/lib/llm/summarize', () => ({ summarizeMeeting: vi.fn() }));
+vi.mock('@/lib/server/limits', () => ({ GUEST_LIMIT: 3, USER_LIMIT: 20, takeAttempt: vi.fn() }));
 
 const summarize = vi.mocked(summarizeMeeting);
+const take = vi.mocked(takeAttempt);
+const giveBack = vi.fn(async () => {});
 
 const answer = {
+  title: 'Обсуждение планов',
   summary: 'Команда договорилась выпустить первую версию в пятницу.',
-  tasks: [{ title: 'Подготовить макет', assignee: 'Аня', deadline: null }],
+  speakers: [{ name: 'Борис', gender: 'male' as const }],
+  tasks: [
+    { title: 'Подготовить макет', assignee: 'Аня', deadline: null, assignedBy: 'Борис', approach: 'Взять старый макет', dueDate: null, quote: 'Аня подготовит макет' },
+  ],
 };
 
 function send(body: string, headers: Record<string, string> = {}): Promise<Response> {
@@ -35,6 +43,8 @@ async function expectError(response: Response, status: number, code: string) {
 
 beforeEach(() => {
   summarize.mockReset().mockResolvedValue(answer);
+  take.mockReset().mockResolvedValue({ denied: null, giveBack });
+  giveBack.mockClear();
   // Роут может писать ошибки в журнал сервера, в выводе тестов они не нужны.
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -46,11 +56,16 @@ describe('успех', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(answer);
     expect(summarize).toHaveBeenCalledTimes(1);
-    expect(summarize.mock.calls[0][0]).toBe('Аня подготовит макет');
+    expect(summarize).toHaveBeenCalledWith('Аня подготовит макет', null);
+  });
+
+  it('передает дату встречи', async () => {
+    await send(JSON.stringify({ transcript: 'Привет', meetingDate: '2026-12-24' }));
+    expect(summarize).toHaveBeenCalledWith('Привет', '2026-12-24');
   });
 
   it('возвращает пустой список, если задач не было', async () => {
-    summarize.mockResolvedValue({ summary: 'Обменялись впечатлениями.', tasks: [] });
+    summarize.mockResolvedValue({ title: 'Обсуждение планов', summary: 'Обменялись впечатлениями.', speakers: [], tasks: [] });
     const response = await sendTranscript('Поговорили');
 
     expect(response.status).toBe(200);
@@ -69,7 +84,7 @@ describe('неверный ввод не доходит до модели', () =
     expect(summarize).not.toHaveBeenCalled();
   });
 
-  it.each(['{}', 'null', '[]', '"текст"', '{"transcript":42}', '{"transcript":null}', '{"text":"a"}'])(
+  it.each(['{}', 'null', '[]', '"текст"', '{"transcript":42}', '{"transcript":null}', '{"text":"a"}', '{"transcript":"Привет","meetingDate":"2026-02-30"}'])(
     'неверная форма: %s',
     async (body) => {
       await expectError(await send(body), 400, 'invalid_request');
@@ -96,21 +111,21 @@ describe('тип содержимого', () => {
 });
 
 describe('длина текста', () => {
-  it('30 000 символов принимает', async () => {
-    expect((await sendTranscript('а'.repeat(30_000))).status).toBe(200);
+  it('100 000 символов принимает', async () => {
+    expect((await sendTranscript('а'.repeat(100_000))).status).toBe(200);
   });
 
-  it('30 001 символ отклоняет', async () => {
-    await expectError(await sendTranscript('а'.repeat(30_001)), 413, 'transcript_too_long');
+  it('100 001 символ отклоняет', async () => {
+    await expectError(await sendTranscript('а'.repeat(100_001)), 413, 'transcript_too_long');
     expect(summarize).not.toHaveBeenCalled();
   });
 });
 
 describe('размер тела запроса', () => {
-  it('больше 256 КБ отклоняет, не читая тело', async () => {
+  it('больше 640 КБ отклоняет, не читая тело', async () => {
     const request = new Request('http://localhost/api/summarize', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'content-length': String(256 * 1024 + 1) },
+      headers: { 'content-type': 'application/json', 'content-length': String(640 * 1024 + 1) },
       body: '{"transcript":"Привет"}',
     });
     await expectError(await POST(request), 413, 'transcript_too_long');
@@ -118,18 +133,39 @@ describe('размер тела запроса', () => {
     expect(summarize).not.toHaveBeenCalled();
   });
 
-  // Самые «тяжелые» законные тексты: 30 000 символов, которые в JSON занимают больше всего места.
+  // Самые «тяжелые» законные тексты: 100 000 символов, которые в JSON занимают больше всего места.
   it.each([
-    ['кириллица', 'а', 60_017],
-    ['редкие символы по 3 байта', '한', 90_017],
-    ['кавычки', '"', 60_017],
-    ['управляющие символы, в JSON по 6 байт', '\u0001', 180_017],
-  ])('30 000 символов проходят: %s', async (_name, char, bytes) => {
-    const body = JSON.stringify({ transcript: char.repeat(30_000) });
+    ['кириллица', 'а', 200_017],
+    ['редкие символы по 3 байта', '한', 300_017],
+    ['кавычки', '"', 200_017],
+    ['управляющие символы, в JSON по 6 байт', '\u0001', 600_017],
+  ])('100 000 символов проходят: %s', async (_name, char, bytes) => {
+    const body = JSON.stringify({ transcript: char.repeat(100_000) });
     expect(Buffer.byteLength(body)).toBe(bytes);
 
     const response = await send(body, { 'content-length': String(bytes) });
     expect(response.status).toBe(200);
+  });
+});
+
+describe('дневной лимит', () => {
+  it.each(['guest_limit', 'user_limit', 'service_limit'] as const)('%s: модель не вызываем', async (denied) => {
+    take.mockResolvedValue({ denied, giveBack });
+    await expectError(await sendTranscript('Привет'), 429, denied);
+    expect(summarize).not.toHaveBeenCalled();
+  });
+
+  it('неверный ввод попытку не тратит', async () => {
+    await sendTranscript('');
+    expect(take).not.toHaveBeenCalled();
+  });
+
+  it('при сбое возвращает попытку, при успехе нет', async () => {
+    await sendTranscript('Привет');
+    expect(giveBack).not.toHaveBeenCalled();
+    summarize.mockRejectedValue(new LlmError('llm_failed'));
+    await sendTranscript('Привет');
+    expect(giveBack).toHaveBeenCalledTimes(1);
   });
 });
 

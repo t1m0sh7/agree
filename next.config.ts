@@ -6,10 +6,13 @@ const isDev = process.env.NODE_ENV === "development";
 // 'unsafe-inline' нужен, потому что Next вставляет в страницу встроенные скрипты и стили. Поэтому
 // внедренный в страницу скрипт эта политика не остановит, она закрывает чужие адреса и чужой iframe.
 // 'unsafe-eval' нужен только next dev, в сборку он не попадает.
+// Вход и база живут на адресе Supabase: разрешаем запросы к нему, если он задан.
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const contentSecurityPolicy = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
+  `connect-src 'self'${supabaseUrl ? ` ${new URL(supabaseUrl).origin}` : ""}`,
   "img-src 'self' data:",
   "object-src 'none'",
   "base-uri 'self'",

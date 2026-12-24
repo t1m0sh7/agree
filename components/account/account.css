@@ -1,0 +1,181 @@
+/* Вход: строка с тем же местом и размером, что поле на главной */
+.login-title {
+  display: inline-block;
+}
+.login-line {
+  display: flex;
+  align-items: center;
+  width: min(660px, 100%);
+  height: 60px;
+  margin: 0 auto;
+  padding: 0 7px;
+}
+.login-line input {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  padding: 0 17px;
+  border: 0;
+  outline: none;
+  background: none;
+  font-size: 17px;
+  animation: login-step var(--d-enter) var(--e-spring);
+}
+.login-line input::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+.login-line input:-webkit-autofill {
+  -webkit-text-fill-color: var(--ink);
+  transition: background-color 9999s; /* иначе браузер заливает стекло своим цветом */
+}
+/* Поле другого шага: на месте для менеджера паролей, но не видно */
+.login-line .away {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+  animation: none;
+}
+.login-line:has(input:focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--ink);
+  opacity: 0.8;
+  pointer-events: none;
+}
+.login-line .main {
+  min-width: 118px;
+}
+@keyframes login-step {
+  from {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0);
+  }
+}
+.login-switch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 14px;
+  color: var(--ink-2);
+}
+.login-switch .btn {
+  color: var(--ink);
+}
+
+/* Строка входа перетекает в поле расшифровки: едет рамка, содержимое меняется внутри нее */
+::view-transition-group(.composer-morph) {
+  animation-duration: var(--d-enter);
+  animation-timing-function: var(--e-spring);
+}
+::view-transition-old(.composer-morph),
+::view-transition-new(.composer-morph) {
+  height: 100%;
+  animation-duration: 420ms;
+}
+
+/* Аккаунт */
+.panel {
+  padding: 24px 30px;
+}
+.panel + .panel {
+  margin-top: 14px;
+}
+.panel h2 {
+  font: 400 22px/30px var(--display);
+  letter-spacing: -0.02em;
+}
+.panel p {
+  max-width: 36em;
+  margin-top: 6px;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.panel .btn {
+  margin-top: 16px;
+}
+.panel .problem {
+  color: var(--ink);
+  font-weight: 500;
+}
+.panel-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.panel .field-line {
+  display: flex;
+  gap: 8px;
+  max-width: 480px;
+}
+.field-line input {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  margin-top: 16px;
+  padding: 0 19px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--bar);
+}
+.field-line input:focus-visible {
+  outline-offset: -2px;
+}
+.members {
+  margin-top: 14px;
+}
+.members li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  min-height: 60px;
+  border-top: 1px solid var(--line);
+}
+.members li > span {
+  flex: 1;
+  min-width: 180px;
+  overflow-wrap: anywhere;
+}
+.members small {
+  display: block;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.members .btn {
+  margin-top: 0;
+}
+
+/* Сообщения над меню */
+.toast .notice-text {
+  min-width: 0;
+}
+.toast.move-question {
+  gap: 4px;
+}
+@media (max-width: 767px) {
+  .login-line {
+    height: 60px;
+  }
+  .panel {
+    padding: 20px 22px;
+  }
+  .toast {
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    white-space: normal;
+    height: auto;
+    min-height: 54px;
+    line-height: 20px;
+    padding-block: 8px;
+  }
+  .toast.move-question {
+    flex-wrap: wrap;
+    border-radius: var(--r-card);
+  }
+}

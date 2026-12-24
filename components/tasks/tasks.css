@@ -1,0 +1,131 @@
+/* Задачи: числа-фильтры, ссылки в карточке, форма. Сама карточка описана в globals.css. */
+.periods {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.periods button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 72px;
+  padding: 10px 22px;
+  text-align: left;
+  font-size: 15px;
+  line-height: 20px;
+  transition:
+    background-color var(--d-fade),
+    color var(--d-fade),
+    scale var(--d-fade) var(--e-arrive);
+}
+.periods button:active {
+  scale: 0.98;
+}
+.periods b {
+  font: 300 36px/44px var(--display);
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.periods [aria-pressed="true"] {
+  background: var(--solid);
+  color: var(--on-solid);
+}
+
+.trash-count {
+  margin-left: 7px;
+  font-weight: 500;
+  opacity: 0.75;
+}
+.task-links {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 22px;
+}
+.from .i {
+  transition: rotate var(--d-move) var(--e-spring);
+}
+.from[aria-expanded="true"] .i {
+  rotate: 180deg;
+}
+.why a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.empty .btn {
+  margin: 18px 0 0 -4px;
+  font-family: var(--text);
+  letter-spacing: normal;
+}
+
+.task-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 12px;
+}
+.task-form .wide {
+  grid-column: 1 / -1;
+}
+.task-form label > span,
+.task-form small {
+  display: block;
+  padding-left: 14px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.task-form label > span {
+  margin-bottom: 5px;
+}
+.task-form small,
+.task-form em {
+  margin-top: 5px;
+}
+.task-form em {
+  display: block;
+  padding-left: 14px;
+  font-style: normal;
+  font-weight: 500;
+}
+.task-form input {
+  display: block;
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--bar);
+  color-scheme: dark;
+}
+.task-form input:focus-visible {
+  outline-offset: -2px;
+}
+.form-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.to-trash {
+  margin-right: auto;
+}
+@media (max-width: 767px) {
+  .periods button {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 2px;
+    padding: 12px 14px;
+    font-size: 14px;
+    line-height: 18px;
+  }
+  .periods b {
+    font-size: 30px;
+    line-height: 34px;
+  }
+  .task-form label:not(.wide) {
+    grid-column: 1 / -1;
+  }
+  .form-acts .btn {
+    --px: 14px;
+  }
+}

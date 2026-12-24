@@ -27,9 +27,9 @@ test.describe('ввод', () => {
     });
   }
 
-  test('слишком длинный текст: сообщение, запрос не ушел', async ({ app, page }) => {
+  test('на символ больше лимита: сообщение, запрос не ушел', async ({ app, page }) => {
     await app.open();
-    await app.input.fill('а'.repeat(30_001));
+    await app.input.fill('а'.repeat(100_001));
     await app.input.press('Control+Enter');
 
     await expect(page.getByText(/слишком длинн|сократите|превыша/i).first()).toBeVisible();
@@ -37,12 +37,12 @@ test.describe('ввод', () => {
     expect(app.sent).toEqual([]);
   });
 
-  test('30 000 символов отправляются', async ({ app }) => {
+  test('ровно 100 000 символов отправляются', async ({ app }) => {
     await app.open();
-    await app.summarize('а'.repeat(30_000));
+    await app.summarize('а'.repeat(100_000));
 
     await expect(app.summaryHeading).toBeVisible();
-    expect(app.sent[0]).toHaveLength(30_000);
+    expect(app.sent[0]).toHaveLength(100_000);
   });
 
   test('Ctrl+Enter в поле запускает обработку', async ({ app }) => {
@@ -128,11 +128,13 @@ test.describe('загрузка и результат', () => {
     await app.open((route) =>
       route.fulfill({
         json: {
+          title: 'Обсуждение планов',
           summary: 'Обсудили запуск магазина.',
+          speakers: [],
           tasks: [
-            { title: 'Отправить смету', assignee: 'Марина', deadline: 'до среды' },
-            { title: 'Обновить цены', assignee: null, deadline: 'к концу месяца' },
-            { title: 'Проверить права', assignee: null, deadline: null },
+            { title: 'Отправить смету', assignee: 'Марина', deadline: 'до среды', assignedBy: null, approach: null, dueDate: null, quote: null },
+            { title: 'Обновить цены', assignee: null, deadline: 'к концу месяца', assignedBy: null, approach: null, dueDate: null, quote: null },
+            { title: 'Проверить права', assignee: null, deadline: null, assignedBy: null, approach: null, dueDate: null, quote: null },
           ],
         },
       }),
@@ -149,7 +151,7 @@ test.describe('загрузка и результат', () => {
 
   test('если задач не было, приложение прямо об этом говорит', async ({ app, page }) => {
     await app.open((route) =>
-      route.fulfill({ json: { summary: 'Обменялись впечатлениями.', tasks: [] } }),
+      route.fulfill({ json: { title: 'Обсуждение планов', summary: 'Обменялись впечатлениями.', speakers: [], tasks: [] } }),
     );
     await app.summarize('Поговорили о конференции');
 
@@ -163,10 +165,12 @@ test.describe('загрузка и результат', () => {
     await app.open((route) =>
       route.fulfill({
         json: {
+          title: 'Обсуждение планов',
           summary: 'Обсудили запуск.',
+          speakers: [],
           tasks: [
-            { title: 'Отправить смету', assignee: 'Марина', deadline: 'до среды' },
-            { title: 'Обновить цены', assignee: null, deadline: null },
+            { title: 'Отправить смету', assignee: 'Марина', deadline: 'до среды', assignedBy: null, approach: null, dueDate: null, quote: null },
+            { title: 'Обновить цены', assignee: null, deadline: null, assignedBy: null, approach: null, dueDate: null, quote: null },
           ],
         },
       }),
@@ -345,13 +349,18 @@ test.describe('ошибки', () => {
     await expect(app.summaryHeading).toBeVisible();
   });
 
-  test('сервер молчит: через минуту клиент прекращает ждать', async ({ app, page }) => {
+  test('сервер молчит: через две минуты клиент прекращает ждать', async ({ app, page }) => {
     await page.clock.install();
     await app.open(() => new Promise(() => {}));
     await app.summarize(EXAMPLE_TEXT);
     await expect(app.loading).toBeVisible();
 
-    await page.clock.fastForward('01:01');
+    // Раньше сдаваться нельзя: сервер сам отвечает ошибкой на 110-й секунде.
+    await page.clock.fastForward('01:55');
+    await expect(app.loading).toBeVisible();
+    await expect(app.alert).toBeHidden();
+
+    await page.clock.fastForward('00:06');
     await expect(app.alert).toBeVisible();
     await expect(app.retry).toBeVisible();
     await expect(app.input).toHaveValue(EXAMPLE_TEXT);
@@ -379,9 +388,11 @@ test('на телефоне все помещается по ширине', asyn
   await app.open((route) =>
     route.fulfill({
       json: {
+        title: 'Обсуждение планов',
         summary: `Обсудили адрес https://example.com/${'a'.repeat(120)}`,
+        speakers: [],
         tasks: [
-          { title: 'Согласовать '.repeat(12), assignee: 'Константин Константинопольский', deadline: 'до конца следующей недели' },
+          { title: 'Согласовать '.repeat(12), assignee: 'Константин Константинопольский', deadline: 'до конца следующей недели', assignedBy: null, approach: null, dueDate: null, quote: null },
         ],
       },
     }),

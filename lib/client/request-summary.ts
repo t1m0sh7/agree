@@ -1,6 +1,7 @@
-import { apiErrorSchema, meetingSummarySchema, type MeetingSummary } from "@/lib/schema";
+import { getAccessToken } from "@/lib/client/store/session";
+import { apiErrorSchema, meetingSummarySchema, type ApiErrorCode, type MeetingSummary } from "@/lib/schema";
 
-const REQUEST_TIMEOUT_MS = 60_000;
+const REQUEST_TIMEOUT_MS = 120_000;
 
 const NETWORK_MESSAGE =
   "Не удалось связаться с сервером. Проверьте интернет и попробуйте еще раз";
@@ -10,18 +11,22 @@ const FAILED_MESSAGE = "Не получилось обработать текс�
 
 export type SummaryOutcome =
   | { ok: true; summary: MeetingSummary }
-  | { ok: false; message: string };
+  | { ok: false; message: string; code?: ApiErrorCode };
 
 /** Отправляет текст на сервер. Не бросает: любой сбой превращается в сообщение для пользователя. */
-export async function requestSummary(transcript: string): Promise<SummaryOutcome> {
+export async function requestSummary(transcript: string, meetingDate?: string): Promise<SummaryOutcome> {
+  const token = await getAccessToken(); // у вошедшего разборов в сутки больше
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
     const response = await fetch("/api/summarize", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ transcript }),
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ transcript, meetingDate: meetingDate || undefined }),
       signal: controller.signal,
     });
     // Читаем текстом: платформа при таймауте может вернуть HTML вместо JSON.
@@ -35,7 +40,7 @@ export async function requestSummary(transcript: string): Promise<SummaryOutcome
     }
 
     const apiError = apiErrorSchema.safeParse(body);
-    if (apiError.success) return { ok: false, message: apiError.data.error.message };
+    if (apiError.success) return { ok: false, ...apiError.data.error };
     // Ответ не от нашего роута, а от платформы: 429 дает Vercel Firewall, 504 таймаут функции.
     if (response.status === 429) return { ok: false, message: RATE_LIMITED_MESSAGE };
     if (response.status === 504) return { ok: false, message: TIMEOUT_MESSAGE };

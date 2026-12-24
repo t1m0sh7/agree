@@ -1,0 +1,111 @@
+/* Итог встречи и ее страница */
+.results {
+  padding-top: 14px;
+}
+.view > .results {
+  padding-top: 0;
+}
+.summary .lead {
+  margin-top: 10px;
+}
+.progress {
+  margin: 0 auto 0 14px;
+  align-self: center;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.unclear {
+  margin-top: 26px;
+  padding: 20px 30px 14px;
+}
+.unclear .h2 {
+  color: var(--ink-2);
+  margin-bottom: 6px;
+}
+.unclear button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 20px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 0;
+  text-align: left;
+  font-size: 17px;
+}
+.unclear button + button {
+  border-top: 1px solid var(--line);
+}
+.unclear small {
+  font-size: 15px;
+  color: var(--ink-2);
+}
+.fix {
+  font-size: 15px;
+  text-decoration: underline;
+  text-decoration-color: var(--ink-2);
+  text-underline-offset: 4px;
+}
+.task-edit {
+  padding: 20px 18px 16px;
+}
+#add-task,
+div.task-edit {
+  margin-top: 8px;
+}
+
+.transcript {
+  margin-top: 26px;
+}
+.transcript > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 64px;
+  padding: 0 24px;
+  font-size: 17px;
+  border-radius: inherit;
+}
+.transcript > button .i {
+  transition: rotate var(--d-move) var(--e-spring);
+}
+.transcript > button[aria-expanded="true"] .i {
+  rotate: 180deg;
+}
+.transcript p {
+  padding: 4px 24px 24px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+}
+
+/* Заглушка не мигает, когда встречи загрузились сразу */
+.rows-loading {
+  animation: arrive-late 200ms 250ms backwards;
+}
+.row-loading {
+  display: flex;
+  align-items: center;
+  min-height: 72px;
+  padding: 0 22px;
+}
+@keyframes arrive-late {
+  from {
+    opacity: 0;
+  }
+}
+@media (max-width: 767px) {
+  .unclear {
+    padding: 18px 22px 10px;
+  }
+  .unclear button {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .unclear button > span:first-child {
+    grid-column: 1 / -1;
+  }
+  .results .under {
+    flex-wrap: wrap;
+  }
+}

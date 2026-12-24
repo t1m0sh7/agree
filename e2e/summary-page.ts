@@ -1,10 +1,12 @@
 import type { Locator, Page, Route } from '@playwright/test';
 
 export const EXAMPLE_ANSWER = {
+  title: 'Обсуждение планов',
   summary: 'Команда договорилась выпустить первую версию в пятницу.',
+  speakers: [],
   tasks: [
-    { title: 'Подготовить макет', assignee: 'Аня', deadline: null },
-    { title: 'Проверить форму', assignee: 'Борис', deadline: null },
+    { title: 'Подготовить макет', assignee: 'Аня', deadline: null, assignedBy: null, approach: null, dueDate: null, quote: null },
+    { title: 'Проверить форму', assignee: 'Борис', deadline: null, assignedBy: null, approach: null, dueDate: null, quote: null },
   ],
 };
 
@@ -44,7 +46,7 @@ export class SummaryPage {
     this.keepOwnText = page.getByRole('button', { name: 'Оставить мой текст' });
     this.replaceOwnText = page.getByRole('button', { name: 'Заменить', exact: true });
     this.outdated = page.getByText('Текст в поле изменился');
-    this.counter = page.getByText(/^\s*[\d\s]+ \/ 30\s000/);
+    this.counter = page.getByText(/^\s*[\d\s]+ \/ 100\s000/);
     this.focused = page.locator(':focus');
   }
 

@@ -24,8 +24,8 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.live.ts'],
-    // Модели дается 45 с, остальное запас.
-    testTimeout: 60_000,
+    // Модели дается 110 с, остальное запас.
+    testTimeout: 125_000,
     // Ответы модели печатаются целиком и сразу, без служебных заголовков.
     disableConsoleIntercept: true,
     reporters: ['verbose'],
