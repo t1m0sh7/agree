@@ -5,18 +5,22 @@ export type FileKind = "text" | "audio";
 
 const MB = 1024 * 1024;
 const MAX_TEXT_BYTES = MB;
-const AUDIO = /\.(mp3|m4a|wav|ogg|webm)$/i;
+const AUDIO = ["mp3", "m4a", "wav", "ogg", "webm"];
+
+export const AUDIO_NAMES = AUDIO.join(", ");
+export const MAX_AUDIO_MB = MAX_AUDIO_BYTES / MB;
 
 /** Аудио расшифровывает платный сервис, и только вошедшим: без аккаунтов его нет. */
 export const isAudioEnabled = process.env.NEXT_PUBLIC_AUDIO_ENABLED === "1" && isSupabaseEnabled;
 
-export const ACCEPT = isAudioEnabled ? ".txt,.mp3,.m4a,.wav,.ogg,.webm" : ".txt";
+export const ACCEPT = [".txt", ...(isAudioEnabled ? AUDIO.map((type) => `.${type}`) : [])].join();
 
 /** Что это за файл, или почему его нельзя взять. Смотрим только на имя и размер, сам файл еще не читаем. */
 export function checkFile({ name, size }: { name: string; size: number }): { kind: FileKind } | { problem: string } {
-  const kind = /\.txt$/i.test(name) ? "text" : isAudioEnabled && AUDIO.test(name) ? "audio" : null;
+  const type = /\.(\w+)$/.exec(name)?.[1].toLowerCase() ?? "";
+  const kind = type === "txt" ? "text" : isAudioEnabled && AUDIO.includes(type) ? "audio" : null;
   if (!kind) {
-    return { problem: isAudioEnabled ? "Подойдет текст .txt или запись mp3, m4a, wav, ogg, webm" : "Подойдет только текстовый файл .txt" };
+    return { problem: isAudioEnabled ? `Подойдет текст .txt или запись ${AUDIO_NAMES}` : "Подойдет только текстовый файл .txt" };
   }
   if (size === 0) return { problem: "Файл пустой" };
   const limit = kind === "text" ? MAX_TEXT_BYTES : MAX_AUDIO_BYTES;

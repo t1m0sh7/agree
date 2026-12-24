@@ -25,7 +25,7 @@ const TOO_LONG_MESSAGE = `Текст слишком длинный. Сократ
 
 const noSubscription = () => () => {};
 
-export function Home() {
+export function Home({ audioPerDay }: { audioPerDay: number }) {
   const { text, date: chosenDate } = useValue(draft);
   const request = useValue(analysis);
   const [showEmptyError, setShowEmptyError] = useState(false);
@@ -97,6 +97,7 @@ export function Home() {
             if (source.status !== "idle") cancel();
             changeText(value);
           }}
+          audioPerDay={audioPerDay}
           onFile={attach}
           onSubmit={submit}
         />

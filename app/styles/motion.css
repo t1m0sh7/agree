@@ -1,0 +1,40 @@
+/* Приход: снизу, по одной. Номер в очереди задает --i */
+.arrive {
+  animation: arrive var(--d-enter) var(--e-spring) calc(min(var(--i, 0), 8) * var(--d-lag) + 20ms)
+    backwards;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 34px, 0);
+  }
+}
+/* Раскрытие на месте: ряд сетки растет от 0fr до 1fr. Высоту содержимого считает браузер. */
+.fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--d-move) var(--e-spring),
+    opacity var(--d-fade),
+    visibility 0s var(--d-move);
+}
+.fold[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.fold > div {
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+}
+/* Раскрылся до конца: больше ничего не режем, рамка фокуса видна целиком */
+@supports (transition-behavior: allow-discrete) {
+  .fold[data-open] > div {
+    overflow: visible;
+    transition: overflow 0s var(--d-move) allow-discrete;
+  }
+}

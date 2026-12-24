@@ -212,16 +212,108 @@ test.describe('файл .txt', () => {
     expect(app.sentDates).toEqual(['2026-11-16']);
   });
 
-  test('файл можно бросить на страницу', async ({ app, page }) => {
+  for (const target of ['main', '#attach-menu']) {
+    test(`файл можно бросить: ${target}`, async ({ app, page }) => {
+      await app.open();
+      if (target !== 'main') {
+        await app.clip.click();
+        await app.expectAttachMenu(true);
+      }
+      const data = await page.evaluateHandle((text) => {
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([text], 'встреча.txt', { type: 'text/plain' }));
+        return transfer;
+      }, FILE_TEXT);
+      // Настоящий dragover идет, пока файл держат над страницей. Одиночный мог бы опередить загрузку скриптов.
+      await expect(async () => {
+        await page.dispatchEvent(target, 'dragover', { dataTransfer: data });
+        await expect(page.locator('#attach-menu')).toHaveAttribute('data-drop', 'true', { timeout: 300 });
+      }).toPass({ timeout: 10_000 });
+      await page.dispatchEvent(target, 'drop', { dataTransfer: data });
+      await expect(app.input).toHaveValue(FILE_TEXT);
+      await app.expectAttachMenu(false);
+    });
+  }
+});
+
+test.describe('меню скрепки', () => {
+  test('закрывается вторым нажатием, Esc, нажатием мимо и выбором файла, с календарем вместе не открыто', async ({ app, page }) => {
     await app.open();
-    const data = await page.evaluateHandle((text) => {
-      const transfer = new DataTransfer();
-      transfer.items.add(new File([text], 'встреча.txt', { type: 'text/plain' }));
-      return transfer;
-    }, FILE_TEXT);
-    await page.dispatchEvent('main', 'dragover', { dataTransfer: data });
-    await page.dispatchEvent('main', 'drop', { dataTransfer: data });
+    const openMenu = async () => {
+      await app.clip.click();
+      await app.expectAttachMenu(true);
+    };
+    await openMenu();
+    await expect(app.chooseFile).toBeFocused();
+    await app.clip.click();
+    await app.expectAttachMenu(false);
+
+    await openMenu();
+    await page.keyboard.press('Escape');
+    await app.expectAttachMenu(false);
+    await expect(app.clip).toBeFocused();
+
+    await openMenu();
+    await page.mouse.click(10, 400);
+    await app.expectAttachMenu(false);
+
+    await openMenu();
+    await app.date.press('Enter'); // мышью не нажать: меню лежит поверх кнопки даты
+    await expectSeen(app.calendar);
+    await app.expectAttachMenu(false);
+    await openMenu();
+    await expect(app.calendar).toBeHidden();
+
+    const chooser = page.waitForEvent('filechooser');
+    await app.chooseFile.click();
+    await (await chooser).setFiles({ name: 'встреча.txt', mimeType: 'text/plain', buffer: Buffer.from(FILE_TEXT) });
     await expect(app.input).toHaveValue(FILE_TEXT);
+    await app.expectAttachMenu(false);
+  });
+
+  test('прокрутка колесом закрывает, а сдвиг страницы самим браузером нет', async ({ app, page }) => {
+    await app.open();
+    await app.summarize(OWN_TEXT);
+    await expect(app.summaryHeading).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 500 }); // страница точно длиннее окна
+    await expectTidy(page, 'результат');
+    await app.clip.click();
+    await app.expectAttachMenu(true);
+
+    await page.evaluate(() => window.scrollBy(0, 20));
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+    await page.waitForTimeout(300);
+    await app.expectAttachMenu(true);
+
+    await page.mouse.move(100, 250);
+    await page.mouse.wheel(0, 200);
+    await app.expectAttachMenu(false);
+  });
+
+  test.describe('телефон', () => {
+    test.use({
+      hasTouch: true,
+      isMobile: async ({ browserName }, provide) => provide(browserName !== 'firefox'), // Firefox этого не умеет
+      viewport: { width: 390, height: 844 },
+    });
+
+    test('меню целиком на экране, о перетаскивании ни слова', async ({ app, page, browserName }) => {
+      test.skip(browserName === 'firefox', 'Playwright не изображает в Firefox телефон без курсора');
+      await app.open();
+      for (const [width, height] of [
+        [390, 844],
+        [320, 568],
+      ]) {
+        await page.setViewportSize({ width, height });
+        await app.clip.tap();
+        await app.expectAttachMenu(true);
+        await app.expectAttachMenuFits();
+        await expect(app.chooseFile).toBeVisible();
+        await expect(app.attachMenu.getByText(/перетащ/i)).toBeHidden();
+        await app.clip.tap();
+        await app.expectAttachMenu(false);
+      }
+    });
   });
 });
 
@@ -237,7 +329,8 @@ test('аудио не включено: о нем нигде ни слова, з
       ].join('\n'),
     );
   await app.open();
-  await expect(page.getByRole('button', { name: 'Приложить файл' })).toBeEnabled();
+  await app.clip.click();
+  await app.expectAttachMenu(true);
   expect(await everything()).toContain('.txt');
   expect(await everything()).not.toMatch(AUDIO);
 
@@ -469,6 +562,58 @@ test.describe('тема', () => {
       await expectOpen(page, true);
       await page.touchscreen.tap(60, 130);
       await expectOpen(page, false);
+    });
+
+    test('касание любого раздела закрывает список, даже если раздел уже открыт', async ({ app, page }) => {
+      await app.open();
+      const sections = page.getByRole('navigation', { name: 'Разделы' }).getByRole('link');
+      await expect(sections.first()).toHaveAttribute('aria-current', 'page'); // начинаем с открытого
+      for (const section of await sections.all()) {
+        await themeButton(page).tap();
+        await expectOpen(page, true);
+        await section.tap();
+        await expectOpen(page, false);
+        await expect(page.locator('.menu-themes')).toHaveAttribute('inert');
+        await expect(page).toHaveURL((await section.getAttribute('href'))!);
+      }
+    });
+
+    // Настоящего Safari на iPhone здесь нет: приложение узнает его по CSS.supports, это и подменяем.
+    test('iPhone: четыре быстрых нажатия оставляют последнюю тему и одну стену', async ({ app, page }) => {
+      await page.addInitScript(() => {
+        const supports = CSS.supports.bind(CSS) as (...args: string[]) => boolean;
+        CSS.supports = (...args: string[]) => args[0] === '-webkit-touch-callout' || supports(...args);
+        const seen = { circles: 0, walls: 0 };
+        document.startViewTransition = () => {
+          seen.circles++;
+          throw new Error('на iPhone круга быть не должно');
+        };
+        new MutationObserver(() => {
+          seen.walls = Math.max(seen.walls, document.querySelectorAll('.wall').length);
+        }).observe(document, { childList: true, subtree: true });
+        Object.assign(window, { seen });
+      });
+      await app.open();
+      const ink = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ink'));
+      const before = await ink();
+      await themeButton(page).tap();
+      await expectSeen(swatch(page, 'Кость и графит'));
+      await page.waitForTimeout(800); // список раскрылся до конца
+      const [glass, bone, bay] = await Promise.all(
+        ['Бутылочное стекло', 'Кость и графит', 'Пасмурный залив'].map((name) => center(swatch(page, name))),
+      );
+      for (const [x, y] of [bone, bay, glass, bone]) await page.touchscreen.tap(x, y);
+
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'b');
+      await expect(page.locator('.wall')).toHaveCount(1);
+      await expect(page.locator('html')).not.toHaveClass(/recolor/);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'b');
+      expect(await ink()).not.toBe(before);
+      expect(await page.locator('.wall').evaluate((wall) => getComputedStyle(wall).opacity)).toBe('1');
+      await expectOpen(page, true);
+      const seen = await page.evaluate(() => (window as unknown as { seen: { circles: number; walls: number } }).seen);
+      expect(seen.circles).toBe(0);
+      expect(seen.walls, 'прежняя стена должна была лежать под новой').toBeGreaterThan(1);
     });
   });
 

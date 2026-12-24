@@ -1,0 +1,189 @@
+/* Стекло: прозрачный тон и кромка, без размытия. Полосы света за ним видны четко. */
+.glass {
+  position: relative;
+  background: linear-gradient(215deg, var(--sheen), transparent 46%), var(--glass);
+  box-shadow: var(--drop);
+  border-radius: var(--r-card);
+}
+/* Кромка это обычная рамка: браузер сглаживает ее сам на любом масштабе. Справа сверху, откуда свет, она ярче. */
+.glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1px solid;
+  border-color: var(--edge-hi) var(--edge-hi) var(--edge-lo) var(--edge-lo);
+  pointer-events: none;
+}
+
+/* Над чужим текстом тон плотнее и есть слабое размытие: текст под стеклом не спорит со своим */
+.toast,
+.sure,
+.calendar {
+  --glass: var(--glass-menu);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+/* Знак участника: форма говорит о поле, как в генограммах. Квадрат мужской, круг женский, ромб не определен. */
+.sign {
+  width: var(--s, 30px);
+  height: var(--s, 30px);
+  flex: none;
+  overflow: visible;
+}
+.sign rect,
+.sign circle {
+  fill: var(--bar);
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+.sign text {
+  font: 600 15px var(--text);
+  fill: currentColor;
+  text-anchor: middle;
+}
+
+/* Кнопки */
+/* Иконка у края стоит от него так же, как сверху и снизу */
+.btn {
+  --py: 11px;
+  --px: 18px;
+  --gap: 9px;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap);
+  height: 44px;
+  padding: 0 var(--px);
+  border-radius: var(--r-btn);
+  white-space: nowrap;
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 22px;
+  transition:
+    transform var(--d-fade) var(--e-arrive),
+    background-color var(--d-fade),
+    opacity var(--d-fade);
+}
+.btn .i {
+  width: 22px;
+  height: 22px;
+}
+.btn .i:first-child,
+.btn .ring:first-child {
+  margin-inline-start: calc(var(--py) - var(--px));
+}
+.btn:active,
+.btn.down {
+  transform: scale(0.965);
+  transition-duration: var(--d-press);
+}
+.btn.quiet:hover {
+  background: var(--bar);
+}
+.btn.main {
+  background: var(--solid);
+  color: var(--on-solid);
+  --px: 24px;
+}
+.btn.round {
+  width: 44px;
+  padding: 0 11px;
+}
+.btn.round .i {
+  margin: 0;
+}
+.btn[disabled] {
+  cursor: default;
+}
+.btn[disabled]:not(.on) {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.swap {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+}
+.swap > span {
+  grid-area: 1/1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap, 8px);
+  transition:
+    opacity var(--d-fade),
+    transform var(--d-fade) var(--e-arrive);
+}
+.swap > span:nth-child(2) {
+  opacity: 0;
+  transform: translateY(9px);
+}
+.on .swap > span:nth-child(1) {
+  opacity: 0;
+  transform: translateY(-9px);
+}
+.on .swap > span:nth-child(2) {
+  opacity: 1;
+  transform: none;
+}
+.ring {
+  box-sizing: content-box;
+  width: 14px;
+  height: 14px;
+  margin: 2px;
+  border-radius: 50%;
+  corner-shape: round;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: spin 0.8s linear infinite;
+  animation-play-state: paused;
+}
+.on .ring {
+  animation-play-state: running;
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* Подсветка фильтра: копия списка в обратных цветах, видимая через окно clip-path.
+   Края едут с разной скоростью, поэтому окно сначала вытягивается, потом собирается. */
+@property --p0 {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --p1 {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+.pill {
+  position: absolute;
+  inset: 0;
+  background: var(--solid);
+  pointer-events: none;
+  --lead: var(--d-lead) var(--e-arrive);
+  --tail: var(--d-tail) var(--e-move) var(--d-lag);
+}
+/* Окно всегда скруглено дугой: 13px на глаз совпадают с гладким углом 16px */
+.pill {
+  clip-path: inset(0 var(--p1) 0 var(--p0) round 13px);
+  transition:
+    --p0 var(--lead),
+    --p1 var(--tail);
+}
+.pill.fwd {
+  transition:
+    --p0 var(--tail),
+    --p1 var(--lead);
+}
+.pill.still {
+  transition: none;
+}
+.pill button {
+  color: var(--on-solid) !important;
+}

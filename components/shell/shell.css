@@ -1,11 +1,18 @@
-/* Стена со светом */
+/* Стена со светом. Высота lvh: в приложении с домашнего экрана стена доходит до самых краев */
 .room {
   position: fixed;
-  inset: 0;
+  inset: 0 0 auto;
+  height: 100lvh;
   z-index: -1;
   overflow: hidden;
-  background: linear-gradient(200deg, var(--bg-0), var(--bg-1) 75%);
   pointer-events: none;
+}
+.wall {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100lvh;
+  overflow: hidden;
+  background: linear-gradient(200deg, var(--bg-0), var(--bg-1) 75%);
 }
 .light {
   position: absolute;
@@ -13,22 +20,104 @@
   left: -12%;
   width: 142%;
   height: 120%;
-  opacity: var(--beam-o);
   transition: translate 1100ms var(--e-arrive);
   will-change: translate;
 }
-.light rect {
-  fill: url(#beam);
+.light img {
+  display: none;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
-.light stop {
-  stop-color: var(--beam);
+:root:not([data-theme]) .light-a,
+[data-theme="a"] .light-a,
+[data-theme="b"] .light-b,
+[data-theme="c"] .light-c {
+  display: block;
+}
+
+/* Safari на iPhone. Рядом с закрепленным во весь экран слоем он красит области за своими панелями
+   сплошным цветом, а обычное содержимое страницы под ними видно. Поэтому стена здесь лежит в самой
+   странице и держится на месте анимацией, привязанной к прокрутке. Верх стены уходит в цвет
+   области часов: рисовать в ней Safari не дает. */
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: browser) {
+    body {
+      position: relative;
+    }
+    .room {
+      position: absolute;
+      height: 100%;
+      min-height: 100lvh;
+      container-type: size;
+    }
+    .wall {
+      animation: stay linear both;
+      animation-timeline: scroll(root);
+    }
+    .wall::after {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto;
+      height: 120px;
+      background: linear-gradient(var(--bg-1), transparent);
+    }
+  }
+}
+@keyframes stay {
+  to {
+    transform: translateY(calc(100cqh - 100lvh));
+  }
+}
+
+/* Приложение с домашнего экрана. Часы поверх страницы всегда белые: под ними тень, иначе в светлых
+   темах их не видно */
+@media (display-mode: standalone) {
+  body::before {
+    content: "";
+    position: fixed;
+    z-index: 25;
+    inset: 0 0 auto;
+    height: calc(var(--safe-top) * 1.5);
+    background: var(--clock);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    -webkit-mask-image: linear-gradient(#000 55%, transparent);
+    mask-image: linear-gradient(#000 55%, transparent);
+    pointer-events: none;
+  }
+}
+
+/* Открытие: пока страница грузится, анимации ждут. Паузу ставит и снимает public/theme.js */
+[data-wait] :is(.word, .arrive, .menu, .top, .light) {
+  animation-play-state: paused;
+}
+.light {
+  animation: show 1400ms var(--e-arrive) backwards;
+}
+.top {
+  animation: show var(--d-enter) 60ms backwards;
+}
+.menu {
+  animation: rise 900ms var(--e-spring) 260ms backwards;
+}
+@keyframes show {
+  from {
+    opacity: 0;
+  }
+}
+/* Без прозрачности: с ней у полосы на время пропало бы стекло */
+@keyframes rise {
+  from {
+    transform: translateY(calc(100% + 40px + var(--safe-bottom)));
+  }
 }
 
 .top {
   position: absolute;
   z-index: 3;
   left: 0;
-  top: 0;
+  top: var(--safe-top);
   height: 72px;
   display: flex;
   align-items: center;
@@ -52,18 +141,24 @@
   position: fixed;
   z-index: 20;
   left: 50%;
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(16px + var(--safe-bottom));
   width: 0;
   height: 64px;
+  /* Места пунктов до того, как меню оживит скрипт. Числа те же, что в dock.ts */
+  --slot: 52px;
+  --pad: 6px;
+  --tile-width: 48px;
 }
 /* Полоса из двух слоев стекла. Наружный почти не размывает: по краю видна фаска 3px, в которой
-   страница преломляется иначе. Внутренний размывает сильно. Подложка редкая, поэтому стекло видно
-   и на темной стене. Слои это два соседних псевдоэлемента: вложенный в элемент с backdrop-filter
+   страница преломляется иначе. Внутренний плотный: подписи читаются над любым текстом, даже если браузер
+   размытие не показал, а полосы света все равно угадываются. Слои это два соседних псевдоэлемента: вложенный в элемент с backdrop-filter
    слой страницу уже не видит. */
 .menu-glass {
   position: absolute;
   top: 0;
   bottom: 0;
+  width: calc(var(--slot) * var(--count) + var(--pad) * 2);
+  left: calc(var(--slot) * var(--count) / -2 - var(--pad));
   border-radius: var(--r-card);
   box-shadow: var(--drop);
 }
@@ -72,34 +167,29 @@
   content: "";
   position: absolute;
 }
-.menu-glass::before,
-.named .menu-themes {
+.menu-glass::before {
   border-radius: var(--r-card);
   background: var(--pane-tint);
-  -webkit-backdrop-filter: blur(var(--pane-blur, 3px)) var(--pane-light);
-  backdrop-filter: blur(var(--pane-blur, 3px)) var(--pane-light);
+  -webkit-backdrop-filter: blur(3px) var(--pane-light);
+  backdrop-filter: blur(3px) var(--pane-light);
   box-shadow:
     inset 0 1px 0 var(--pane-top),
     inset 0 0 0 1px var(--edge-lo);
-}
-.menu-glass::before {
   inset: 0;
-}
-.named .menu-themes {
-  --pane-blur: 14px;
 }
 .menu-glass::after {
   inset: 3px;
   border-radius: calc(var(--r-card) - 3px);
-  background: linear-gradient(to bottom, var(--pane-shine), transparent 50%), var(--pane-tint);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  background: linear-gradient(to bottom, var(--pane-shine), transparent 50%), var(--pane-body);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
 }
 .menu {
   /* На темной стене сплошная бежевая плитка слепит: здесь она прозрачная, а светится сам значок */
-  --tile: rgba(234, 211, 167, 0.18);
+  --tile: rgba(234, 211, 167, 0.12);
   --on-tile: var(--solid);
   --pane-tint: rgba(24, 46, 38, 0.24);
+  --pane-body: rgba(26, 50, 41, 0.86);
   --pane-shine: rgba(255, 246, 220, 0.1);
   --pane-top: rgba(255, 244, 214, 0.42);
   --pane-light: saturate(1.15) brightness(1.4);
@@ -111,12 +201,14 @@
 }
 [data-theme="b"] .menu {
   --pane-tint: rgba(240, 240, 234, 0.2);
+  --pane-body: rgba(222, 222, 214, 0.8);
   --pane-shine: rgba(255, 255, 255, 0.34);
   --pane-top: #fff;
   --pane-light: saturate(1.4) brightness(1.05);
 }
 [data-theme="c"] .menu {
   --pane-tint: rgba(204, 219, 222, 0.16);
+  --pane-body: rgba(160, 195, 206, 0.8);
   --pane-shine: rgba(255, 253, 246, 0.24);
   --pane-top: rgba(255, 253, 246, 0.85);
   --pane-light: saturate(1.5) brightness(1.08);
@@ -132,13 +224,22 @@
   bottom: var(--inset);
   border-radius: var(--r-btn);
   background: var(--tile);
+  width: var(--tile-width);
+  transform: translateX(
+    calc(var(--slot) * (var(--active) + 0.5 - var(--count) / 2) - var(--tile-width) / 2)
+  );
   opacity: 0;
+}
+.menu-items:has([aria-current="page"]) .menu-tile {
+  opacity: 1;
 }
 .menu [data-item] {
   position: absolute;
   left: 0;
   top: 0;
+  width: var(--slot);
   height: 100%;
+  transform: translateX(calc(var(--slot) * (var(--index) - var(--count) / 2)));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -168,6 +269,7 @@
 /* Иконка нарисована в размере наведения, а в покое уменьшена: рост не перерисовывает ее линии */
 .ico {
   display: block;
+  transform: scale(calc(22 / 29));
   will-change: transform;
 }
 .ico .i {
@@ -198,20 +300,6 @@
   opacity: 0;
   will-change: transform, opacity;
 }
-.menu.named {
-  height: 72px;
-}
-.named .disc,
-.named .menu-tip {
-  display: none;
-}
-.named .cap {
-  display: block;
-}
-.named .ico .i {
-  width: 21px;
-  height: 21px;
-}
 /* Темы: справа внутри полосы, на телефоне отдельной плашкой над кнопкой */
 .menu-themes {
   position: absolute;
@@ -227,16 +315,6 @@
   height: 100%;
   overflow: hidden;
   border-radius: 0 var(--r-card) var(--r-card) 0;
-}
-.named .menu-fan {
-  flex-direction: column;
-  overflow: visible;
-}
-.named .menu-themes {
-  top: auto;
-  height: auto;
-  bottom: calc(100% + var(--inset));
-  padding: var(--inset);
 }
 .menu-themes button {
   flex: none;
@@ -266,12 +344,63 @@
     0 0 0 3px var(--bg-1),
     0 0 0 5px var(--ink);
 }
+/* Телефон: подписи видны всегда, темы стоят отдельной плашкой над кнопкой. Условие как в dock.ts */
+@media (hover: none), (max-width: 767px) {
+  .menu {
+    --slot: min(84px, (100vw - 40px) / var(--count));
+    --pad: 8px;
+    --tile-width: var(--slot);
+    height: 72px;
+  }
+  .disc,
+  .menu-tip {
+    display: none;
+  }
+  .cap {
+    display: block;
+  }
+  .ico {
+    transform: none;
+  }
+  .ico .i {
+    width: 21px;
+    height: 21px;
+  }
+  .menu-themes {
+    top: auto;
+    height: auto;
+    bottom: calc(100% + var(--inset));
+    padding: var(--inset);
+    border-radius: var(--r-card);
+    background: var(--glass-menu);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    box-shadow:
+      inset 0 1px 0 var(--pane-top),
+      inset 0 0 0 1px var(--edge-lo);
+  }
+  .menu-fan {
+    flex-direction: column;
+    overflow: visible;
+  }
+}
+/* Смена темы на iPhone: новая стена проявляется поверх прежней, цвет текста перетекает. Его ведет
+   только body, остальные наследуют: переход у каждого элемента копил бы задержку */
+.wall[data-theme] .light {
+  animation: none;
+}
+.recolor body {
+  transition: color 220ms;
+}
+.recolor .menu [data-item] {
+  transition: none;
+}
 /* Смена темы: новый вид расходится кругом от образца */
 .repaint::view-transition-old(root) {
   animation: none;
 }
 .repaint::view-transition-new(root) {
-  animation: repaint 900ms cubic-bezier(0.6, 0, 0.25, 1);
+  animation: repaint 800ms cubic-bezier(0.35, 0.1, 0.25, 1);
   mix-blend-mode: normal;
 }
 @keyframes repaint {
@@ -279,7 +408,7 @@
     clip-path: circle(12px at var(--from-x) var(--from-y));
   }
   to {
-    clip-path: circle(150vmax at var(--from-x) var(--from-y));
+    clip-path: circle(var(--to-radius) at var(--from-x) var(--from-y));
   }
 }
 /* Панель действий поверх пунктов */

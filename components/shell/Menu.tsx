@@ -6,6 +6,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type FocusEvent,
   type KeyboardEvent,
   type PointerEvent,
@@ -66,7 +67,7 @@ export function Menu() {
   /** Плитка и свет едут сразу после нажатия, не дожидаясь раздела. */
   function leaveFor(href: string, index: number) {
     deckPlace.get()?.dock.activate(index);
-    document.querySelector<SVGElement>(".light")!.style.translate = lightPlace(href);
+    document.querySelector<HTMLElement>(".light")!.style.translate = lightPlace(href);
   }
 
   /** Курсор в полосе не левее кнопки «Тема». На узком экране темы стоят над полосой, зона выше. */
@@ -82,7 +83,7 @@ export function Menu() {
     );
   }
 
-  // Темы закрывает только уход курсора из зоны или касание мимо меню, выбор темы их не закрывает.
+  // Темы закрывает только уход курсора из зоны или касание мимо списка, выбор темы их не закрывает.
   // Место курсора сверяем сами: во время смены темы браузер ложно сообщает, что он ушел с полосы.
   useEffect(() => {
     if (!isThemeOpen) return;
@@ -129,6 +130,7 @@ export function Menu() {
     <nav
       className="menu"
       ref={menu}
+      style={{ "--count": MENU.length + 1, "--active": active } as CSSProperties}
       aria-label="Разделы"
       onKeyDown={handleKeyDown}
       onBlur={handleBlur}
@@ -142,6 +144,8 @@ export function Menu() {
             key={href}
             href={href}
             data-item
+            style={{ "--index": index } as CSSProperties}
+            onClick={() => setIsThemeOpen(false)}
             onNavigate={() => leaveFor(href, index)}
             aria-label={label}
             aria-current={index === active ? "page" : undefined}
@@ -157,6 +161,7 @@ export function Menu() {
           ref={themeButton}
           type="button"
           data-item
+          style={{ "--index": MENU.length } as CSSProperties}
           aria-label="Тема оформления"
           aria-expanded={isThemeOpen}
           aria-controls="themes"

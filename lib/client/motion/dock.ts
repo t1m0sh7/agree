@@ -132,7 +132,6 @@ export function createDock(menu: HTMLElement) {
     const { clientWidth } = document.documentElement;
     slot = narrow.matches ? Math.min(84, (clientWidth - 40) / count) : TILE + GAP;
     pad = narrow.matches ? INSET : INSET - GAP / 2;
-    menu.classList.toggle("named", narrow.matches);
     rest();
     if (isBusy) measureDeck();
     draw();

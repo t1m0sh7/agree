@@ -53,6 +53,10 @@ export class SummaryPage {
   readonly replaceOwnText: Locator;
   readonly counter: Locator;
   readonly file: Locator;
+  readonly clip: Locator;
+  /** Меню, которое открывает скрепка. */
+  readonly attachMenu: Locator;
+  readonly chooseFile: Locator;
   readonly date: Locator;
   readonly calendar: Locator;
   /** Поле внутри календаря. */
@@ -80,6 +84,9 @@ export class SummaryPage {
     this.copy = page.getByRole('button', { name: 'Скопировать резюме' });
     this.copied = page.getByRole('button', { name: 'Скопировано' });
     this.file = page.locator('input[type="file"]');
+    this.clip = page.getByRole('button', { name: 'Приложить файл' });
+    this.attachMenu = page.getByRole('dialog', { name: 'Приложить файл' });
+    this.chooseFile = this.attachMenu.getByRole('button', { name: 'Выбрать файл' });
     this.date = page.getByRole('button', { name: /^Дата встречи/ });
     this.calendar = page.getByRole('dialog', { name: /^Выбор даты|^До какого числа/ });
     // Календарей на странице бывает два: у встречи и в форме задачи. Открыт всегда один.
@@ -136,6 +143,29 @@ export class SummaryPage {
 
   async attach(name: string, content: string | Buffer) {
     await this.file.setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(content) });
+  }
+
+  async expectAttachMenu(isOpen: boolean) {
+    await expect(this.clip).toHaveAttribute('aria-expanded', String(isOpen));
+    if (isOpen) await expectSeen(this.attachMenu);
+    else await expect(this.attachMenu).toBeHidden();
+  }
+
+  /** Меню целиком в окне, нижнюю полосу не закрывает, и ничего в нем не обрезано. */
+  async expectAttachMenuFits() {
+    const problems = () =>
+      this.attachMenu.evaluate((menu) => {
+        const { left, right, top, bottom } = menu.getBoundingClientRect();
+        const bar = document.querySelector('.menu-glass')!.getBoundingClientRect();
+        const found: string[] = [];
+        if (left < 0 || right > innerWidth) found.push(`за боковым краем: ${left}..${right} из ${innerWidth}`);
+        if (top < 0 || bottom > bar.top) found.push(`по высоте: ${top}..${bottom}, полоса с ${bar.top}`);
+        if (menu.scrollWidth > menu.clientWidth) found.push(`обрезано по ширине: ${menu.scrollWidth} из ${menu.clientWidth}`);
+        if (menu.scrollHeight > menu.clientHeight) found.push(`обрезано по высоте: ${menu.scrollHeight} из ${menu.clientHeight}`);
+        if (document.documentElement.scrollWidth > innerWidth) found.push('у страницы горизонтальная прокрутка');
+        return found;
+      });
+    await expect.poll(problems).toEqual([]);
   }
 
   async openSection(section: 'Новая встреча' | 'История' | 'Задачи') {

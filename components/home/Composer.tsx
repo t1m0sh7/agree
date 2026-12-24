@@ -9,9 +9,8 @@ import {
   type RefObject,
 } from "react";
 import { Fold } from "@/components/ui/Fold";
-import { Icon } from "@/components/ui/Icon";
-import { ACCEPT } from "@/lib/client/read-file";
 import { MAX_TRANSCRIPT_LENGTH } from "@/lib/schema";
+import { AttachMenu } from "./AttachMenu";
 
 const LINE = 26;
 const PADDING = 17; // над текстом и под ним, как в home.css
@@ -27,16 +26,17 @@ type Props = {
   isCompact: boolean;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   onTextChange: (text: string) => void;
+  audioPerDay: number;
   onFile: (file: File) => void;
   onSubmit: (fromButton: boolean) => void;
 };
 
 /** Поле: узкая строка, пока пусто, и карточка по росту текста, когда он есть. */
 export function Composer(props: Props) {
-  const { text, error, isLoading, isReading, isCompact, inputRef, onTextChange, onFile, onSubmit } = props;
+  const { text, error, isLoading, isReading, isCompact, inputRef, onTextChange, onSubmit } = props;
   const isBusy = isLoading || isReading;
-  const isDropping = useFileDrop((file) => isBusy || onFile(file));
-  const picker = useRef<HTMLInputElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const isDropping = useFileDrop((file) => isBusy || take(file));
   const [height, setHeight] = useState<number>();
 
   // Высота по тексту. Само движение от старой высоты к новой делает transition в home.css.
@@ -65,6 +65,12 @@ export function Composer(props: Props) {
   useLayoutEffect(() => {
     if (isCompact) inputRef.current!.scrollTop = 0;
   }, [isCompact, inputRef]);
+
+  /** Файл выбрали в меню или бросили на страницу. */
+  function take(file: File) {
+    menu.current!.hidePopover();
+    props.onFile(file);
+  }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;
@@ -100,26 +106,12 @@ export function Composer(props: Props) {
             />
           </div>
 
-          <button
-            type="button"
-            className="btn quiet round attach"
-            aria-label="Приложить файл"
-            title={`Приложить файл: ${ACCEPT.replaceAll(",", ", ")}`}
+          <AttachMenu
+            panelRef={menu}
             disabled={isBusy}
-            onClick={() => picker.current!.click()}
-          >
-            <Icon name="clip" />
-          </button>
-          <input
-            ref={picker}
-            type="file"
-            hidden
-            accept={ACCEPT}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = ""; // чтобы тот же файл можно было выбрать еще раз
-              if (file) onFile(file);
-            }}
+            isDropping={isDropping}
+            audioPerDay={props.audioPerDay}
+            onFile={take}
           />
           <p id="transcript-counter" className="count">
             {formatCount(text.length)} / {formatCount(MAX_TRANSCRIPT_LENGTH)}

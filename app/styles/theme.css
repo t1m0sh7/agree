@@ -1,0 +1,123 @@
+/* Три темы и общие переменные: форма, края экрана, движение, шрифты */
+/* Бутылочное стекло, палитра по умолчанию */
+:root,
+[data-theme="a"] {
+  color-scheme: dark;
+  --bg-0: #1b3d33;
+  --bg-1: #0a1c17;
+  --beam: #f0d6a6;
+  --beam-o: 0.39;
+  --ink: #f5f0e3;
+  --ink-2: #d3dacc;
+  --glass-menu: rgba(13, 34, 28, 0.84);
+  --glass: rgba(15, 38, 31, 0.57);
+  --sheen: rgba(255, 246, 220, 0.03);
+  --edge-hi: rgba(255, 244, 214, 0.24);
+  --edge-lo: rgba(255, 244, 214, 0.12);
+  --drop: 0 24px 44px -26px rgba(0, 8, 5, 0.75);
+  --solid: #ead3a7;
+  --on-solid: #15291f;
+  --bar: rgba(245, 236, 210, 0.13);
+  --line: rgba(245, 240, 227, 0.14);
+  --glow: rgba(245, 236, 210, 0.2);
+  --veil: rgba(4, 14, 11, 0.55);
+  --clock: rgba(10, 28, 23, 0.7);
+}
+/* Кость и графит */
+[data-theme="b"] {
+  color-scheme: light;
+  --bg-0: #d3d3ca;
+  --bg-1: #bfc0b7;
+  --beam: #fffef8;
+  --beam-o: 0.92;
+  --ink: #191a19;
+  --ink-2: #454740;
+  --glass-menu: rgba(226, 226, 218, 0.84);
+  --glass: rgba(240, 240, 234, 0.34);
+  --sheen: rgba(255, 255, 255, 0.1);
+  --edge-hi: rgba(255, 255, 255, 0.72);
+  --edge-lo: rgba(255, 255, 255, 0.46);
+  --drop: 0 22px 40px -26px rgba(35, 36, 30, 0.42);
+  --solid: #1d1e1d;
+  --on-solid: #f5f5f0;
+  --bar: rgba(25, 26, 25, 0.1);
+  --line: rgba(25, 26, 25, 0.13);
+  --glow: rgba(255, 255, 255, 0.55);
+  --veil: rgba(40, 41, 36, 0.35);
+  --clock: rgba(25, 26, 25, 0.62);
+}
+/* Пасмурный залив */
+[data-theme="c"] {
+  color-scheme: light;
+  --bg-0: #8fa9b2;
+  --bg-1: #7c99a3;
+  --beam: #f7ecd6;
+  --beam-o: 0.7;
+  --ink: #08202a;
+  --ink-2: #142f3a;
+  --glass-menu: rgba(176, 196, 202, 0.84);
+  --glass: rgba(204, 219, 222, 0.42);
+  --sheen: rgba(255, 255, 255, 0.06);
+  --edge-hi: rgba(255, 253, 246, 0.5);
+  --edge-lo: rgba(255, 255, 255, 0.3);
+  --drop: 0 24px 44px -26px rgba(8, 36, 48, 0.6);
+  --solid: #0f313d;
+  --on-solid: #f4f1e8;
+  --bar: rgba(8, 42, 54, 0.13);
+  --line: rgba(8, 32, 42, 0.17);
+  --glow: rgba(255, 253, 246, 0.4);
+  --veil: rgba(12, 42, 54, 0.4);
+  --clock: rgba(8, 32, 42, 0.6);
+}
+
+:root {
+  /* Одна форма на весь интерфейс. Внутренний радиус = внешний минус отступ --inset. */
+  --r-card: 24px; /* стекло: поле, карточки, меню, окна */
+  --r-btn: 16px; /* все, что нажимают */
+  --r-small: 8px; /* галочка, чип, подсказка */
+  --inset: 8px; /* от края стекла до кнопки, рамка 1px внутри него */
+  /* Края экрана iPhone: сверху часы, снизу полоска */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* Движение */
+  --d-press: 90ms;
+  --d-fade: 260ms;
+  --d-lead: 240ms;
+  --d-tail: 340ms;
+  --d-lag: 70ms;
+  --d-move: 640ms;
+  --d-enter: 760ms;
+  --d-wave: 1500ms;
+  --e-arrive: cubic-bezier(0.2, 0.9, 0.25, 1);
+  --e-move: cubic-bezier(0.5, 0, 0.1, 1);
+  /* Пружина без отскока, записанная по точкам */
+  --e-spring: linear(
+    0,
+    0.039,
+    0.1281,
+    0.2379,
+    0.3512,
+    0.4584,
+    0.5547,
+    0.6384,
+    0.7094,
+    0.7686,
+    0.8172,
+    0.8566,
+    0.8884,
+    0.9137,
+    0.9338,
+    0.9497,
+    0.9622,
+    0.972,
+    0.9796,
+    0.9855,
+    0.99,
+    0.9936,
+    0.9963,
+    0.9984,
+    1
+  );
+  --display: var(--geologica-latin), var(--geologica-cyrillic), "Segoe UI", sans-serif;
+  --text: var(--golos-latin), var(--golos-cyrillic), "Segoe UI", sans-serif;
+}

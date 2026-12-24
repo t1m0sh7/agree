@@ -21,6 +21,29 @@ export const useTheme = () =>
   );
 
 let latest: ViewTransition | null = null;
+let recoloring = 0;
+
+/**
+ * Смена темы в Safari на iPhone. Снимок всего экрана там делается рывками, поэтому меняется
+ * только стена: под нее кладем копию прежней, а сама она проявляется уже в новой теме.
+ */
+function revealWall(apply: () => void) {
+  const root = document.documentElement;
+  const was = root.dataset.theme ?? "a";
+  const wall = document.querySelector<HTMLElement>(".wall")!;
+  const old = wall.cloneNode(true) as HTMLElement;
+  old.dataset.theme = was; // палитра прежней темы действует только внутри копии
+  old.querySelectorAll(`img:not(.light-${was})`).forEach((img) => img.remove());
+  wall.before(old);
+
+  root.classList.add("recolor");
+  apply();
+  clearTimeout(recoloring);
+  recoloring = window.setTimeout(() => root.classList.remove("recolor"), 600);
+  wall
+    .animate({ opacity: [0, 1] }, { duration: 520, easing: "ease-out" })
+    .finished.finally(() => old.remove());
+}
 
 /** Новая тема расходится кругом от нажатого образца. */
 export function setTheme(id: string, from: Element) {
@@ -33,11 +56,16 @@ export function setTheme(id: string, from: Element) {
       // хранилище закрыто: тема проживет до закрытия вкладки
     }
   };
+  if (CSS.supports("-webkit-touch-callout", "none")) return revealWall(apply);
   if (!document.startViewTransition) return apply();
 
   const { left, top, width, height } = from.getBoundingClientRect();
-  root.style.setProperty("--from-x", `${left + width / 2}px`);
-  root.style.setProperty("--from-y", `${top + height / 2}px`);
+  const [x, y] = [left + width / 2, top + height / 2];
+  root.style.setProperty("--from-x", `${x}px`);
+  root.style.setProperty("--from-y", `${y}px`);
+  // До дальнего угла и не дальше: круг виден все время, пока идет анимация
+  const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  root.style.setProperty("--to-radius", `${radius}px`);
   root.classList.add("repaint");
   const transition = document.startViewTransition(apply);
   latest = transition;

@@ -22,6 +22,8 @@ export const metadata: Metadata = {
   description: DESCRIPTION,
   openGraph: { type: "website", locale: "ru_RU", siteName: TITLE, title: TITLE, description: DESCRIPTION, images: [IMAGE] },
   twitter: { card: "summary_large_image" },
+  // На iPhone с домашнего экрана: страница занимает весь экран, часы стоят поверх нее
+  appleWebApp: { title: TITLE, statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {
@@ -33,7 +35,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="ru" className={fontVariables} suppressHydrationWarning>
       <head>
-        {/* Обычный, не отложенный скрипт: сохраненная тема нужна до первой отрисовки */}
+        {/* Обычный, не отложенный скрипт: тема и пауза анимаций нужны до первой отрисовки */}
         {/* eslint-disable-next-line @next/next/no-sync-scripts */}
         <script src="/theme.js" />
       </head>

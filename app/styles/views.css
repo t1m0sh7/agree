@@ -1,0 +1,209 @@
+/* Разделы */
+.view {
+  padding-top: 44px;
+}
+.stage {
+  padding: 0 24px calc(108px + var(--safe-bottom));
+}
+.col {
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+}
+@media (max-width: 1500px) {
+  .stage {
+    padding-top: 64px;
+  }
+}
+/* Кнопки стоят в один ряд: рядом с названием, а если оно длинное, под ним */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-bottom: 26px;
+  padding-left: 8px;
+}
+.mask {
+  overflow: hidden;
+  padding-bottom: 7px;
+  margin-bottom: -3px;
+}
+.mask > span {
+  display: inline-block;
+}
+.head h1 {
+  overflow-wrap: anywhere;
+  font: 300 clamp(38px, 5vw, 50px)/1.1 var(--display);
+  line-height: round(up, 1.1em, 1px);
+  letter-spacing: -0.05em;
+}
+.head p {
+  color: var(--ink);
+}
+.list {
+  display: grid;
+  gap: 8px;
+  position: relative;
+}
+.person {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+.chips-w {
+  width: fit-content;
+  max-width: 100%;
+  padding: var(--inset);
+  margin-bottom: 16px;
+}
+.chips-s {
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: var(--r-btn);
+}
+.chips {
+  position: relative;
+  display: flex;
+  width: max-content;
+}
+.chips button {
+  height: 44px;
+  padding: 0 18px;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--ink-2);
+  border-radius: var(--r-btn);
+  flex: none;
+}
+.chips > button:focus-visible {
+  outline-offset: -3px;
+}
+.chips .pill {
+  display: flex;
+}
+
+/* Корзина и выделение. Метка выделения встает на место галочки «сделано». */
+.head .acts {
+  margin-left: -14px;
+  padding-bottom: 2px;
+}
+.task .tick,
+.pick {
+  transition:
+    opacity var(--d-fade),
+    scale var(--d-fade) var(--e-arrive),
+    visibility 0s var(--vis, 0s);
+}
+.pick,
+.picking .task .tick {
+  --vis: var(--d-fade);
+}
+.picking .pick {
+  --vis: 0s;
+}
+.pick {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin-top: -22px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-btn);
+  opacity: 0;
+  scale: 0.6;
+  visibility: hidden;
+}
+.pick i {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-small);
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 0 0 1.5px var(--ink-2);
+  transition:
+    background-color var(--d-press),
+    box-shadow var(--d-press),
+    transform var(--d-fade) var(--e-arrive);
+}
+.pick svg {
+  width: 16px;
+  height: 16px;
+  stroke: var(--on-solid);
+  stroke-width: 2.4;
+  stroke-dasharray: 18 40;
+  stroke-dashoffset: 21;
+  transition: stroke-dashoffset var(--d-fade) var(--e-arrive);
+}
+.picking .pick {
+  opacity: 1;
+  scale: 1;
+  visibility: visible;
+}
+.picking .tick {
+  opacity: 0;
+  scale: 0.6;
+  visibility: hidden;
+}
+.picking .task {
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.picking .task:hover .pick i {
+  background: var(--bar);
+}
+.task::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--solid);
+  background: color-mix(in srgb, var(--solid) 9%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--d-fade);
+}
+.picked.task::after {
+  opacity: 1;
+}
+.picked .pick i,
+.picking .picked:hover .pick i {
+  background: var(--solid);
+  box-shadow: none;
+}
+.picked .pick svg {
+  stroke-dashoffset: 0;
+}
+.pick:active i {
+  transform: scale(0.86);
+}
+.done .t > span {
+  background-size: 100% 1px;
+  color: var(--ink-2);
+}
+.empty {
+  padding: 34px 30px;
+  font: 300 20px/1.45 var(--display);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.empty .btn {
+  margin: 18px 0 0 -4px;
+  font-family: var(--text);
+  letter-spacing: normal;
+}
+.picked-n {
+  padding: 0 12px 0 6px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.picked-n b {
+  display: inline-block;
+  min-width: 1.2em;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}

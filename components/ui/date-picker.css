@@ -30,8 +30,10 @@
   overflow: hidden auto;
   scrollbar-width: thin;
   color: var(--ink);
-  /* почти непрозрачный: под панелью бывают меню и кнопки формы, числа не должны с ними спорить */
-  background: linear-gradient(var(--glass), var(--glass)), color-mix(in srgb, var(--bg-1) 95%, transparent);
+  /* плотнее остальных: под ним бывает яркая плитка меню, числа не должны с ней спорить */
+  background:
+    linear-gradient(var(--glass-menu), var(--glass-menu)),
+    color-mix(in srgb, var(--bg-1) 60%, transparent);
   opacity: 0;
   transform: translate(-50%, -10px) scale(0.96);
   transition:
